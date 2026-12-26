@@ -114,7 +114,7 @@ function normalizeColor(input) {
   const name = bareHsl ? 'hsl' : fn?.[1].toLowerCase().replace(/^(rgb|hsl)a$/, '$1');
   const [x, y, z] = tokens;
 
-  const read = {
+  const readers = {
     hsl: () => [[parseAngle(x), parseNumber(y), parseNumber(z)], hslToHex],
     rgb: () => [[x, y, z].map((t) => parseNumber(t, 255)), toHex],
     oklab: () => [[parseNumber(x, 1), parseNumber(y, 0.4), parseNumber(z, 0.4)], oklabToHex],
@@ -125,9 +125,9 @@ function normalizeColor(input) {
         return oklabToHex(L, C * Math.cos(rad), C * Math.sin(rad));
       },
     ],
-  }[name];
-  if (read) {
-    const [values, convert] = read();
+  };
+  if (Object.hasOwn(readers, name ?? '')) {
+    const [values, convert] = readers[name]();
     if (values.every(Number.isFinite)) return done(convert(...values), tokens.length > 3);
   }
   throw new CliError(
@@ -223,6 +223,9 @@ function finish(svg, source) {
 // Catalog
 // ---------------------------------------------------------------------------
 
+/** "arrows" and "boxes" have to find "arrow" and "box". */
+const singulars = (word) => [word, word.replace(/s$/, ''), word.replace(/es$/, '')];
+
 /** Rank items by how many query words they match, then by how exactly. */
 function searchCatalog(items, query, { kind, source } = {}) {
   const words = query.toLowerCase().split(/[\s,]+/).filter(Boolean);
@@ -234,10 +237,11 @@ function searchCatalog(items, query, { kind, source } = {}) {
     let hits = 0;
     let score = 0;
     for (const word of words) {
-      const exact = terms.includes(word);
+      const forms = singulars(word);
+      const exact = terms.some((t) => forms.includes(t));
       // Prefixes only: a substring test finds "art" in "cart". Single letters
       // and digits must match whole, or "4" finds every numbered mark.
-      if (!exact && !(word.length > 1 && terms.some((t) => t.startsWith(word)))) continue;
+      if (!exact && !(word.length > 1 && terms.some((t) => forms.some((f) => f.length > 1 && t.startsWith(f))))) continue;
       hits += 1;
       score += exact ? 3 : 1;
     }
@@ -281,10 +285,22 @@ async function fetchArtwork({ item, source }, dark) {
 // Files
 // ---------------------------------------------------------------------------
 
+/** Refuse other encodings: a lossy decode would be written back over the user's file. */
+function decodeUtf8(bytes, label) {
+  try {
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    throw new CliError(`${label} is not UTF-8, so it was left alone.`, 3);
+  }
+}
+
 /** `--out` is a file when it ends in .svg, and a directory otherwise. */
 async function resolveOutPath(out, filename) {
   const existing = await stat(out).catch(() => null);
   const isFile = /\.svg$/i.test(out);
+  if (!existing && /\.(?:png|jpe?g|gif|webp|avif)$/i.test(out)) {
+    throw new CliError(`${out} names another image format. Artwork is saved as .svg.`, 1);
+  }
   if (existing && !existing.isDirectory() && !isFile) {
     throw new CliError(`${out} exists and is not an .svg, so it was left alone.`, 1);
   }
@@ -344,17 +360,18 @@ async function cmdPreview({ _: ids, color, out, dark }) {
   }
   const file = out ?? path.join(tmpdir(), 'illustrations-preview.html');
   if (!/\.html$/i.test(file)) throw new CliError('preview --out must end in .html', 1);
-  const accent = color === undefined ? null : normalizeColor(color).color;
+  const accent = color === undefined ? null : normalizeColor(color);
   const catalog = await loadCatalog();
   const found = ids.map((id) => findItem(catalog, id));
   const cells = await Promise.all(
     found.map(async (entry, i) => {
       const useDark = dark && Boolean(entry.item.darkFile);
       let svg = finish(await fetchArtwork(entry, useDark), entry.source);
-      if (accent) svg = recolor(svg, entry.source, accent).svg;
+      if (accent) svg = recolor(svg, entry.source, accent.color).svg;
       const uri = `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`;
       const { name, license } = entry.source;
-      return `<figure><div${useDark ? ' class="dark"' : ''}><img src="${uri}" alt=""></div><figcaption><b>${i + 1}. ${entry.item.id.split('/')[1]}</b><br>${name}, ${license}</figcaption></figure>`;
+      const note = dark && !useDark ? '<br>No dark version' : '';
+      return `<figure><div${useDark ? ' class="dark"' : ''}><img src="${uri}" alt=""></div><figcaption><b>${i + 1}. ${entry.item.id.split('/')[1]}</b><br>${name}, ${license}${note}</figcaption></figure>`;
     }),
   );
   await save(
@@ -399,9 +416,10 @@ async function cmdRecolor({ _: files, color, from = UNDRAW_PRIMARY, out }) {
     throw new CliError('recolor takes one file and a color: recolor <file.svg> --color <color> [--from <hex>]', 1);
   }
   const [file] = files;
-  const svg = await readFile(file, 'utf8').catch(() => {
+  const bytes = await readFile(file).catch(() => {
     throw new CliError(`Could not read ${file}`, 1);
   });
+  const svg = decodeUtf8(bytes, file);
   assertSvg(svg, file);
   if (!/^#[0-9a-f]{6}$/i.test(from)) throw new CliError('--from must be a 6-digit hex color.', 1);
   const accent = normalizeColor(color);
@@ -466,7 +484,7 @@ function parseArgs(argv, valued, booleans) {
 }
 
 async function main([command, ...rest]) {
-  if (!command || ['help', '--help', '-h'].includes(command) || rest.includes('--help')) {
+  if (!command || ['help', '--help', '-h'].includes(command) || rest.some((arg) => ['--help', '-h'].includes(arg))) {
     process.stdout.write(USAGE);
     return;
   }
@@ -478,7 +496,7 @@ async function main([command, ...rest]) {
 }
 
 export {
-  digest, finish, hslToHex, loadCatalog, normalizeColor, parseArgs, recolor, resolveOutPath,
+  decodeUtf8, digest, finish, hslToHex, loadCatalog, normalizeColor, parseArgs, recolor, resolveOutPath,
   searchCatalog, shadeFor, swapColors, assertSvg,
 };
 

@@ -67,7 +67,7 @@ Node 18 이상이 필요합니다. 의존성도 빌드 과정도 없습니다.
 
 | 출처 | 그림 | 느낌 | 라이선스 |
 |---|---|---|---|
-| [Flowbite Illustrations](https://flowbite.com/illustrations/) | 장면 54장, 그중 53장은 다크용도 있음 | 한 가지 색의 부드러운 그라데이션 | [MIT](https://github.com/themesberg/flowbite-illustrations/blob/main/LICENSE) |
+| [Flowbite Illustrations](https://flowbite.com/illustrations/) | 장면 53장, 그중 52장은 다크용도 있음 | 한 가지 색의 부드러운 그라데이션 | [MIT](https://github.com/themesberg/flowbite-illustrations/blob/main/LICENSE) |
 | [Open Doodles](https://www.opendoodles.com/) (Pablo Stanley) | 장면 33장 | 검은 잉크에 강조색 하나 | [CC0](https://www.opendoodles.com/about) |
 | [Highlights](https://www.highlights.design/) (outdraw.design) | 표시 117개 | 형광펜 붓 자국 | [CC0](https://www.highlights.design/) |
 
@@ -76,7 +76,7 @@ Node 18 이상이 필요합니다. 의존성도 빌드 과정도 없습니다.
 
 ## 라이선스
 
-이 저장소의 코드는 MIT입니다. 그림은 각자의 라이선스를 따르며, 저장한 SVG의 첫 줄
+이 저장소의 코드는 MIT입니다. 그림은 각자의 라이선스를 따르며, 저장한 SVG 맨 위의
 주석에 적혀 있습니다.
 
 - **Flowbite**는 MIT라서 저작권 문구를 함께 두어야 합니다. 그 주석이 저작권

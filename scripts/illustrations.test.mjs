@@ -11,7 +11,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
-  assertSvg, digest, finish, loadCatalog, normalizeColor, parseArgs, recolor, resolveOutPath,
+  assertSvg, decodeUtf8, digest, finish, loadCatalog, normalizeColor, parseArgs, recolor, resolveOutPath,
   searchCatalog, shadeFor, swapColors,
 } from './illustrations.mjs';
 
@@ -49,7 +49,7 @@ eq('oklch percent lightness', color('oklch(62.796% 0.25768 29.234)'), '#ff0000')
 eq('short hex expands', color('#abc'), '#aabbcc');
 eq('alpha is dropped aloud', normalizeColor('#aabbcc80').note.includes('alpha dropped'), true);
 eq('hsla alpha is dropped aloud', normalizeColor('hsla(214 92% 58% / 0.5)').note.includes('alpha dropped'), true);
-for (const bad of ['#12345', '#1234567', 'hsl(5px 100% 50%)', 'var(--primary)', 'lab(50 0 0)', '']) {
+for (const bad of ['#12345', '#1234567', 'hsl(5px 100% 50%)', 'var(--primary)', 'lab(50 0 0)', 'constructor(1 2 3)', '']) {
   await code(`rejects "${bad}"`, 1, () => normalizeColor(bad));
 }
 
@@ -93,8 +93,16 @@ eq('full matches rank first', ids('empty cart', { kind: 'scene' })[0], 'flowbite
 eq('partial matches are marked', searchCatalog(catalog.items, 'hospital login')[0].partial, true);
 eq('"art" does not find "cart"', ids('art').includes('flowbite/woman-shopping-cart'), false);
 eq('no hit is empty', ids('hospital').length, 0);
+for (const word of ['arrow', 'circle', 'underline', 'star', 'box']) {
+  const plural = word === 'box' ? 'boxes' : `${word}s`;
+  eq(`${plural} finds every ${word}`, ids(word).every((id) => ids(plural).includes(id)), true);
+}
 eq('kind filter', ids('화살표', { kind: 'scene' }).length, 0);
 eq('direction', ids('arrow left', { kind: 'mark' }).slice(0, 4).every((id) => id.includes('arrow')), true);
+
+// A lossy decode would replace the byte and write that over the user's file.
+await code('non-utf8 svg is refused', 3, () => decodeUtf8(Buffer.from([0x63, 0x61, 0x66, 0xe9]), 't'));
+eq('bom survives', decodeUtf8(Buffer.from('\uFEFF<svg/>'), 't'), '\uFEFF<svg/>');
 
 // --- arguments and files ---------------------------------------------------
 await code('unknown flag', 1, () => parseArgs(['--colour', 'red'], ['color'], []));
@@ -105,6 +113,7 @@ try {
   await writeFile(path.join(dir, 'hero.png'), 'x');
   await mkdir(path.join(dir, 'v1.0'));
   await code('refuses to replace a non-svg', 1, () => resolveOutPath(path.join(dir, 'hero.png'), 'a.svg'));
+  await code('another image format is not a directory', 1, () => resolveOutPath(path.join(dir, 'new.png'), 'a.svg'));
   eq('dotted directory', await resolveOutPath(path.join(dir, 'v1.0'), 'a.svg'), path.join(dir, 'v1.0', 'a.svg'));
   eq('new directory', await resolveOutPath(path.join(dir, 'new'), 'a.svg'), path.join(dir, 'new', 'a.svg'));
   eq('svg file', await resolveOutPath(path.join(dir, 'b.svg'), 'a.svg'), path.join(dir, 'b.svg'));
@@ -133,6 +142,8 @@ if (process.argv.includes('--online')) {
       const bytes = Buffer.from(await res.arrayBuffer());
       eq(url, digest(bytes), h);
       const svg = finish(bytes.toString('utf8'), source);
+      // An embedded bitmap keeps its own colors, so the artwork cannot be themed.
+      eq(`no bitmap: ${url}`, svg.includes('<image'), false);
       eq(`accent found: ${url}`, recolor(svg, source, '#e11d48').count > 0, true);
     }
   }));

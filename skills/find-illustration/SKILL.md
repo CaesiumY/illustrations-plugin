@@ -27,7 +27,7 @@ node <cli> search "empty cart" --kind scene
 ```
 
 Search for what the picture would show, in English or Korean. The catalog is
-small (87 scenes), so try two or three different subjects before concluding it
+small (86 scenes), so try two or three different subjects before concluding it
 has nothing: for "no results found", try `empty`, `lost`, `question`. Results
 marked `partial match` missed one of your words.
 

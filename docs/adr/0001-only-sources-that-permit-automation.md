@@ -1,6 +1,6 @@
 # Only sources whose license permits automation
 
-This plugin began as a wrapper around unDraw's search and download. unDraw's license forbids automated searching and downloading, and building integrations, without consent, so in 1.0.0 we removed that and now accept a **Source** only if its license lets an agent search it, save its files and share them in a public repository: Flowbite Illustrations (MIT), Open Doodles (CC0) and Highlights (CC0). The cost is range, from thousands of unDraw scenes to 87.
+This plugin began as a wrapper around unDraw's search and download. unDraw's license forbids automated searching and downloading, and building integrations, without consent, so in 1.0.0 we removed that and now accept a **Source** only if its license lets an agent search it, save its files and share them in a public repository: Flowbite Illustrations (MIT), Open Doodles (CC0) and Highlights (CC0). The cost is range, from thousands of unDraw scenes to 86.
 
 ## Considered Options
 

@@ -68,7 +68,7 @@ location and color before it writes anything.
 
 | Source | Artwork | Style | License |
 |---|---|---|---|
-| [Flowbite Illustrations](https://flowbite.com/illustrations/) | 54 scenes, 53 with a dark version | Soft gradients in one hue | [MIT](https://github.com/themesberg/flowbite-illustrations/blob/main/LICENSE) |
+| [Flowbite Illustrations](https://flowbite.com/illustrations/) | 53 scenes, 52 with a dark version | Soft gradients in one hue | [MIT](https://github.com/themesberg/flowbite-illustrations/blob/main/LICENSE) |
 | [Open Doodles](https://www.opendoodles.com/) by Pablo Stanley | 33 scenes | Black ink with one accent | [CC0](https://www.opendoodles.com/about) |
 | [Highlights](https://www.highlights.design/) by outdraw.design | 117 marks | Highlighter brush strokes | [CC0](https://www.highlights.design/) |
 
@@ -79,7 +79,7 @@ recorded here.
 ## Licensing
 
 The code in this repository is MIT. The artwork keeps its own license, and each
-saved SVG names it in a comment on the first line.
+saved SVG names it in a comment at the top of the file.
 
 - **Flowbite** is MIT, which asks you to keep the copyright notice. That comment is
   the notice, so leave it in. If you sell or distribute a template, theme or UI

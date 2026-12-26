@@ -2,11 +2,9 @@
   "sources": {
     "flowbite": {
       "name": "Flowbite Illustrations",
-      "author": "Themesberg",
       "license": "MIT",
       "licenseUrl": "https://github.com/themesberg/flowbite-illustrations/blob/main/LICENSE",
       "credit": "Flowbite Illustrations, Copyright (c) 2025 Themesberg, MIT License",
-      "homepage": "https://flowbite.com/illustrations/",
       "base": "https://raw.githubusercontent.com/themesberg/flowbite-illustrations/8e5c17ff01b9f1a31bc3ad1c18d0d8a439eb4b81/src/3d/",
       "primary": "#2563eb",
       "tones": [
@@ -27,11 +25,9 @@
     },
     "open-doodles": {
       "name": "Open Doodles",
-      "author": "Pablo Stanley",
       "license": "CC0-1.0",
       "licenseUrl": "https://www.opendoodles.com/about",
       "credit": "Open Doodles by Pablo Stanley, CC0 1.0",
-      "homepage": "https://www.opendoodles.com/",
       "base": "https://opendoodles.s3-us-west-1.amazonaws.com/",
       "primary": "#ff5678",
       "tones": [
@@ -40,11 +36,9 @@
     },
     "highlights": {
       "name": "Highlights",
-      "author": "outdraw.design",
       "license": "CC0-1.0",
       "licenseUrl": "https://www.highlights.design/",
       "credit": "Highlights by outdraw.design, CC0 1.0",
-      "homepage": "https://www.highlights.design/elements",
       "base": "https://uploads-ssl.webflow.com/618ce467f09b34ebf2fdf6be/",
       "primary": "black",
       "tones": [
@@ -94,7 +88,6 @@
     {"id":"flowbite/woman-laptop-chatting","kind":"scene","file":"light/woman-laptop-chatting.svg","hash":"27a271076d2ded6be5f9509609b18d43","darkFile":"dark/woman-laptop-chatting-dark.svg","darkHash":"86579a289ffda91c38c48ad0ebf9cbcf","tags":["ai","chatbot","message","support","conversation","brain","채팅","챗봇","대화","상담","인공지능","메시지"]},
     {"id":"flowbite/woman-laptop-sitting","kind":"scene","file":"light/woman-laptop-sitting.svg","hash":"93e13228569601ec14afe91a67ec34f8","darkFile":"dark/woman-laptop-sitting-dark.svg","darkHash":"2525834e92fa8d09fc55b681bb4e835a","tags":["login","account","profile","remote","signup","로그인","계정","프로필","재택","회원가입"]},
     {"id":"flowbite/woman-laptop-standing","kind":"scene","file":"light/woman-laptop-standing.svg","hash":"bad610ddf1545bd39f5e9cde3dc5896e","darkFile":"dark/woman-laptop-standing-dark.svg","darkHash":"2860782dd33958562dea4f3b9561440f","tags":["login","signup","form","account","work","로그인","회원가입","계정","업무"]},
-    {"id":"flowbite/woman-map","kind":"scene","file":"light/woman-map.svg","hash":"a348255ddd4047cb8a68fff8f0843c11","darkFile":"dark/woman-map-dark.svg","darkHash":"442eefcbfbd21d3866cd1dfb724bb678","tags":["location","travel","address","region","usa","지도","위치","여행","주소","지역"]},
     {"id":"flowbite/woman-mindfulness-yoga","kind":"scene","file":"light/woman-mindfulness-yoga.svg","hash":"bf3ee609a41880da83de618b05dfb295","darkFile":"dark/woman-mindfulness-yoga-dark.svg","darkHash":"37d6d36b8c3baa60a165fe1f8713a6e0","tags":["meditation","calm","wellness","health","relax","명상","요가","건강","휴식","마음"]},
     {"id":"flowbite/woman-reading-paper-receipt","kind":"scene","file":"light/woman-reading-paper-receipt.svg","hash":"1300fe69fe96b82207e6f0f088983313","tags":["invoice","bill","long","expense","영수증","청구서","비용","읽기"]},
     {"id":"flowbite/woman-real-estate-selling","kind":"scene","file":"light/woman-real-estate-selling.svg","hash":"f47fbd7b88d84df8eef54c8bfc835fa4","darkFile":"dark/woman-real-estate-selling-dark.svg","darkHash":"dde21d5a4d34515aa9e171d6f242520b","tags":["house","property","home","building","agent","부동산","집","건물","매물"]},

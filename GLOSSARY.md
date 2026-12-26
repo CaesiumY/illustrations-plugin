@@ -6,7 +6,7 @@ Helps a coding agent put free artwork into a user's project, in the project's ow
 
 **Scene**:
 A drawing that fills a space and carries meaning on its own, such as hero art, an empty state or an error page.
-_Avoid_: Illustration (when contrasted with a mark), hero image
+_Avoid_: Illustration (it covers **Marks** too, so keep it for public copy such as the plugin description), hero image
 
 **Mark**:
 A small hand-drawn stroke that points at, underlines or circles other content, and means little without it.

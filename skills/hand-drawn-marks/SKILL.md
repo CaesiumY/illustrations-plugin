@@ -5,7 +5,7 @@ description: >-
   saved into the project as an SVG. Use for arrows, underlines, circles,
   highlighter strokes, checkmarks, squiggles and sparkles in a hand-drawn style
   (e.g. "add a hand-drawn arrow pointing at the CTA", "제목 밑에 손그림 밑줄
-  넣어줘", "동그라미 쳐줘").
+  넣어줘", "동그라미 쳐줘"), or when the user mentions unDraw Handcrafts.
 license: MIT
 ---
 
@@ -35,8 +35,11 @@ An arrow in the wrong direction can be flipped or rotated in CSS.
 ## 2. Show the candidates
 
 ```bash
-node <cli> preview <id> <id> <id>
+node <cli> preview <id> <id> <id> --color "214 92% 58%"
 ```
+
+Pass the color the mark will have on the page, read from the project's
+stylesheet: the theme's primary color to stand out, or the text color to blend in.
 
 Open the resulting HTML where the user can see it, or give them its path if you
 cannot. It goes to the temp folder unless you pass `--out <file.html>`. Ask which
@@ -75,5 +78,6 @@ widths. Look at it rendered if you can.
 ## If the user asks for unDraw Handcrafts
 
 Its license forbids automated access, so link them to
-https://handcrafts.undraw.co/app to pick and download one, then place the file
+https://handcrafts.undraw.co/app to pick and download one. Hand the link over
+unopened, without promising that a particular mark is there. Then place the file
 they saved.
