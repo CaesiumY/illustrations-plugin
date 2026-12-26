@@ -1,0 +1,142 @@
+#!/usr/bin/env node
+/**
+ * Tests for illustrations.mjs. No dependencies, no runner, no network:
+ *
+ *   node scripts/illustrations.test.mjs
+ *
+ * Add --online to also fetch every catalogued file and compare its hash.
+ */
+
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import {
+  assertSvg, digest, finish, loadCatalog, normalizeColor, parseArgs, recolor, resolveOutPath,
+  searchCatalog, shadeFor, swapColors,
+} from './illustrations.mjs';
+
+let pass = 0;
+let fail = 0;
+const eq = (label, got, want) => {
+  if (got === want) pass += 1;
+  else {
+    fail += 1;
+    console.log(`FAIL  ${label}\n        got  ${got}\n        want ${want}`);
+  }
+};
+const code = async (label, want, fn) => {
+  let got = 'no throw';
+  try {
+    await fn();
+  } catch (err) {
+    got = err.code;
+  }
+  eq(label, got, want);
+};
+const color = (input) => normalizeColor(input).color;
+
+// --- color -----------------------------------------------------------------
+eq('percent rgb', color('rgb(50% 20% 90%)'), '#8033e6');
+eq('rgb clamps', color('rgb(300 -10 0)'), '#ff0000');
+eq('shadcn bare hsl', color('214 92% 58%'), '#3187f6');
+eq('hsl saturation clamps', color('hsl(214 200% 58%)'), '#2986ff');
+eq('negative hue wraps', color('hsl(-120 100% 50%)'), color('hsl(240 100% 50%)'));
+eq('turn', color('hsl(0.5turn 100% 50%)'), '#00ffff');
+eq('grad is not rad', color('hsl(200grad 100% 50%)'), '#00ffff');
+eq('oklch white', color('oklch(1 0 0)'), '#ffffff');
+eq('oklch red', color('oklch(0.62796 0.25768 29.234)'), '#ff0000');
+eq('oklch percent lightness', color('oklch(62.796% 0.25768 29.234)'), '#ff0000');
+eq('short hex expands', color('#abc'), '#aabbcc');
+eq('alpha is dropped aloud', normalizeColor('#aabbcc80').note.includes('alpha dropped'), true);
+eq('hsla alpha is dropped aloud', normalizeColor('hsla(214 92% 58% / 0.5)').note.includes('alpha dropped'), true);
+for (const bad of ['#12345', '#1234567', 'hsl(5px 100% 50%)', 'var(--primary)', 'lab(50 0 0)', '']) {
+  await code(`rejects "${bad}"`, 1, () => normalizeColor(bad));
+}
+
+// --- recolor ---------------------------------------------------------------
+const catalog = await loadCatalog();
+const { flowbite, highlights } = catalog.sources;
+eq('8-digit hex left alone', swapColors('<svg fill="#6c63ff80"/>', { '#6c63ff': '#000000' }).count, 0);
+eq('either case', swapColors('<svg fill="#6C63FF"/>', { '#6c63ff': '#000000' }).count, 1);
+eq('one pass', swapColors('<a fill="#111111"/><a fill="#222222"/>', { '#111111': '#222222', '#222222': '#333333' }).svg,
+  '<a fill="#222222"/><a fill="#333333"/>');
+eq('primary maps to the color itself', shadeFor('#2563eb', '#2563eb', '#e11d48'), '#e11d48');
+eq('light tone keeps light', shadeFor('#ffffff', '#2563eb', '#e11d48'), '#ffffff');
+eq('black tone keeps black', shadeFor('#000000', '#2563eb', '#e11d48'), '#000000');
+const fb = recolor('<svg><a fill="#2563EB"/><a stop-color="#D6E2FB"/><a fill="#FDBA8C"/></svg>', flowbite, '#e11d48');
+eq('flowbite recolors the whole accent family', fb.count, 2);
+eq('flowbite keeps skin tones', fb.svg.includes('#FDBA8C'), true);
+eq('flowbite leaves no blue', /#2563eb|#d6e2fb/i.test(fb.svg), false);
+eq('marks take currentColor in both inks', recolor('<svg><a fill="black"/><a fill="#4633FF"/></svg>', highlights, 'currentColor').svg,
+  '<svg><a fill="currentColor"/><a fill="currentColor"/></svg>');
+eq('"black" in text is not a color', recolor('<svg><text>black</text></svg>', highlights, '#ff0000').count, 0);
+
+// --- svg -------------------------------------------------------------------
+await code('html with an inline logo is not an svg', 3, () => assertSvg('<html><svg></svg></html>', 't'));
+await code('namespaced root is rejected', 3, () => assertSvg('<svg:svg/>', 't'));
+assertSvg('<?xml version="1.0"?>\n<!-- a - b -->\n<!DOCTYPE svg [ <!ENTITY x "y"> ]>\n<svg/>', 't');
+{
+  const started = Date.now();
+  await code('sibling comments do not backtrack', 3, () => assertSvg(`${'<!-- a -->'.repeat(40)}<html>`, 't'));
+  eq('…and stay fast', Date.now() - started < 500, true);
+}
+const done = finish('<?xml version="1.0"?>\n<svg class="h-40" aria-hidden="true" width="1"><title>Character/x</title><path class="keep"/></svg>', flowbite);
+eq('credit follows the xml declaration', done.startsWith('<?xml version="1.0"?>\n<!--! Flowbite Illustrations, Copyright (c) 2025 Themesberg, MIT License | https://'), true);
+eq('site-only root attributes and title dropped', done.endsWith('<svg width="1"><path class="keep"/></svg>'), true);
+assertSvg(done, 'finished svg');
+
+// --- search ----------------------------------------------------------------
+const ids = (q, opts) => searchCatalog(catalog.items, q, opts).map((r) => r.item.id);
+eq('english', ids('login').includes('flowbite/authentication-form-fields'), true);
+eq('korean', ids('장바구니')[0].startsWith('flowbite/'), true);
+eq('full matches rank first', ids('empty cart', { kind: 'scene' })[0], 'flowbite/404-not-found-shopping');
+eq('partial matches are marked', searchCatalog(catalog.items, 'hospital login')[0].partial, true);
+eq('"art" does not find "cart"', ids('art').includes('flowbite/woman-shopping-cart'), false);
+eq('no hit is empty', ids('hospital').length, 0);
+eq('kind filter', ids('화살표', { kind: 'scene' }).length, 0);
+eq('direction', ids('arrow left', { kind: 'mark' }).slice(0, 4).every((id) => id.includes('arrow')), true);
+
+// --- arguments and files ---------------------------------------------------
+await code('unknown flag', 1, () => parseArgs(['--colour', 'red'], ['color'], []));
+await code('missing value', 1, () => parseArgs(['--color', '--dark'], ['color'], ['dark']));
+eq('inline value', parseArgs(['--color=#fff'], ['color'], []).color, '#fff');
+const dir = await mkdtemp(path.join(tmpdir(), 'ill-'));
+try {
+  await writeFile(path.join(dir, 'hero.png'), 'x');
+  await mkdir(path.join(dir, 'v1.0'));
+  await code('refuses to replace a non-svg', 1, () => resolveOutPath(path.join(dir, 'hero.png'), 'a.svg'));
+  eq('dotted directory', await resolveOutPath(path.join(dir, 'v1.0'), 'a.svg'), path.join(dir, 'v1.0', 'a.svg'));
+  eq('new directory', await resolveOutPath(path.join(dir, 'new'), 'a.svg'), path.join(dir, 'new', 'a.svg'));
+  eq('svg file', await resolveOutPath(path.join(dir, 'b.svg'), 'a.svg'), path.join(dir, 'b.svg'));
+} finally {
+  await rm(dir, { recursive: true });
+}
+
+// --- catalog ---------------------------------------------------------------
+eq('ids are unique', new Set(catalog.items.map((i) => i.id)).size, catalog.items.length);
+eq('every item is complete', catalog.items.every((i) =>
+  catalog.sources[i.id.split('/')[0]] && ['scene', 'mark'].includes(i.kind) && i.file &&
+  /^[0-9a-f]{32}$/.test(i.hash) && Boolean(i.darkFile) === Boolean(i.darkHash) && i.tags.length > 1), true);
+eq('every item has a korean tag', catalog.items.every((i) => i.tags.some((t) => /[가-힣]/.test(t))), true);
+eq('unDraw is not a source', JSON.stringify(catalog).toLowerCase().includes('undraw'), false);
+
+if (process.argv.includes('--online')) {
+  const files = catalog.items.flatMap((i) => {
+    const source = catalog.sources[i.id.split('/')[0]];
+    return [[i.file, i.hash], [i.darkFile, i.darkHash]].filter(([f]) => f).map(([f, h]) => ({ url: source.base + f, h, source }));
+  });
+  let next = 0;
+  await Promise.all(Array.from({ length: 8 }, async () => {
+    while (next < files.length) {
+      const { url, h, source } = files[next++];
+      const res = await fetch(url);
+      const bytes = Buffer.from(await res.arrayBuffer());
+      eq(url, digest(bytes), h);
+      const svg = finish(bytes.toString('utf8'), source);
+      eq(`accent found: ${url}`, recolor(svg, source, '#e11d48').count > 0, true);
+    }
+  }));
+}
+
+console.log(`${pass} passed, ${fail} failed`);
+process.exitCode = fail ? 1 : 0;

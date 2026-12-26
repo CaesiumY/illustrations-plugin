@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
-  "name": "undraw",
-  "version": "0.4.0",
-  "description": "Search unDraw illustrations and hand-drawn accents, and save theme-colored SVGs straight into your project",
+  "name": "illustrations",
+  "version": "1.0.0",
+  "description": "Find openly licensed illustrations and hand-drawn marks, and save them into your project as SVGs in your theme color",
   "author": {
     "name": "ChangSik Yoon",
     "url": "https://github.com/CaesiumY"
@@ -10,5 +10,5 @@
   "homepage": "https://github.com/CaesiumY/undraw-plugin",
   "repository": "https://github.com/CaesiumY/undraw-plugin",
   "license": "MIT",
-  "keywords": ["undraw", "handcrafts", "illustration", "icons", "doodle", "svg", "assets", "design", "frontend"]
+  "keywords": ["illustration", "svg", "flowbite", "open-doodles", "hand-drawn", "doodle", "undraw", "assets", "design", "frontend"]
 }
