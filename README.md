@@ -30,7 +30,7 @@ It also does small hand-drawn marks: *"put a hand-drawn arrow next to the CTA"*.
 **Claude Code**
 
 ```bash
-/plugin marketplace add CaesiumY/undraw-plugin
+/plugin marketplace add CaesiumY/illustrations-plugin
 ```
 
 Then `/plugin install illustrations@illustrations-plugin`.
@@ -38,7 +38,7 @@ Then `/plugin install illustrations@illustrations-plugin`.
 **Gemini CLI**
 
 ```bash
-gemini extensions install https://github.com/CaesiumY/undraw-plugin
+gemini extensions install https://github.com/CaesiumY/illustrations-plugin
 ```
 
 **Codex, Cursor, Copilot, VS Code, Kiro**: point your host's plugin installer at
