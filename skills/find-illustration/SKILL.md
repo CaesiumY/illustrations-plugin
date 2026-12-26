@@ -1,0 +1,99 @@
+---
+name: find-illustration
+description: >-
+  Find an openly licensed illustration and save it into the project as an SVG in
+  the project's theme color. Use when the user wants a scene that fills a space:
+  hero art, an empty state, a 404 or error page, onboarding, a login page (e.g.
+  "find an illustration for the login page", "빈 상태에 넣을 그림 찾아줘"); when
+  they mention Flowbite Illustrations, Open Doodles or unDraw; or when they have
+  an SVG illustration to recolor to their theme.
+license: MIT
+---
+
+# Find an illustration
+
+Put a **scene** into the user's project: artwork that carries meaning on its own.
+For an arrow, underline or circle that points at other content, use the
+`hand-drawn-marks` skill.
+
+The CLI is `scripts/illustrations.mjs` in the plugin root
+(`${CLAUDE_PLUGIN_ROOT}/scripts/illustrations.mjs` in Claude Code). Elsewhere the
+root is two levels above the folder this file is in: if that folder is a symlink,
+resolve it first. It needs Node 18+ and is written `<cli>` below. `node <cli> --help` lists every option.
+
+## 1. Search
+
+```bash
+node <cli> search "empty cart" --kind scene
+```
+
+Search for what the picture would show, in English or Korean. The catalog is
+small (86 scenes), so try two or three different subjects before concluding it
+has nothing: for "no results found", try `empty`, `lost`, `question`. Results
+marked `partial match` missed one of your words, or matched only the start of one.
+
+Two styles are available. Keep to the one the project already uses:
+
+- `flowbite`: soft gradients in one hue, product and commerce subjects, most
+  with a version for dark backgrounds.
+- `open-doodles`: loose black ink with one accent color, people and moods.
+
+## 2. Show the candidates
+
+Read the project's primary color from its stylesheet (`--primary`,
+`--color-primary`, `--brand`, or a Tailwind config), following `var()` to the
+real value. Then render the best 3 to 8 in that color:
+
+```bash
+node <cli> preview <id> <id> <id> --color "214 92% 58%"
+```
+
+Pass the color exactly as the stylesheet declares it: hex, bare HSL channels,
+`hsl()`, `rgb()` and `oklch()` all work. Add `--dark` when the page background is
+dark. `open-doodles` has no dark versions, and its black ink disappears on a dark
+background, so give it a light panel or choose `flowbite` there.
+
+Open the resulting HTML where the user can see it, or give them its path if you
+cannot. It goes to the temp folder unless you pass `--out <file.html>`. Ask which number they want, and in the same message propose the save
+directory (where the project already keeps images) and the color. Choose for them
+only when they asked you to, after looking at the preview yourself.
+
+## 3. Save
+
+```bash
+node <cli> get <id> --out public/illustrations --color "214 92% 58%"
+```
+
+`--out` is a file when it ends in `.svg`, and a directory otherwise. Add `--dark`
+for the version made for dark backgrounds; a page with both themes needs both
+files. Then use the file in the code the user is working on, with `alt=""` when
+the text beside it already says the same thing.
+
+Keep the `<!--! … -->` credit at the top of the file: it is the notice Flowbite's
+MIT license requires. When inlining into JSX, move it inside
+the `<svg>` as `{/*! … */}`.
+
+If the user is building a template, theme or UI kit to sell or distribute, tell
+them that Flowbite also asks for a visible link to
+https://flowbite.com/illustrations/.
+
+## When nothing fits: unDraw
+
+When the closest results only suggest the subject, offer them and unDraw together.
+unDraw has far more subjects, but its license forbids automated searching and
+downloading without consent. The user does those two steps; you do the rest.
+
+1. Give them one to three search links with English subject words, such as
+   `https://undraw.co/search/hospital`. Hand the links over unopened, and say
+   that unDraw is likely to have something rather than that it does.
+2. They pick and download an SVG on the site, free and for commercial use too.
+3. Recolor the file they saved, then place it in the project:
+
+```bash
+node <cli> recolor <file.svg> --color "214 92% 58%"
+```
+
+`recolor` replaces unDraw's default purple `#6c63ff`. For an SVG from anywhere
+else, pass its accent with `--from`, written as the file writes it; if that color
+is absent, the command lists the colors the file does have. Offer these links too whenever the user asks for
+unDraw by name.
