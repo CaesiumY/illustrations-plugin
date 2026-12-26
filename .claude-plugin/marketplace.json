@@ -6,20 +6,20 @@
     "url": "https://github.com/CaesiumY"
   },
   "metadata": {
-    "description": "Openly licensed illustrations and hand-drawn marks for coding agents",
-    "version": "1.0.0"
+    "description": "Openly licensed illustrations, small spot pictures and hand-drawn marks for coding agents",
+    "version": "1.1.0"
   },
   "plugins": [
     {
       "name": "illustrations",
       "source": "./",
-      "description": "Find openly licensed illustrations and hand-drawn marks, and save them into your project as SVGs in your theme color",
-      "version": "1.0.0",
+      "description": "Find openly licensed illustrations, small spot pictures and hand-drawn marks, and save them into your project as SVGs, in your theme color where the artwork allows it",
+      "version": "1.1.0",
       "author": {
         "name": "ChangSik Yoon"
       },
       "category": "design",
-      "keywords": ["illustration", "svg", "flowbite", "open-doodles", "hand-drawn", "doodle", "undraw", "assets", "design", "frontend"]
+      "keywords": ["illustration", "svg", "flowbite", "open-doodles", "fluent-emoji", "emoji", "hand-drawn", "doodle", "undraw", "assets", "design", "frontend"]
     }
   ]
 }
