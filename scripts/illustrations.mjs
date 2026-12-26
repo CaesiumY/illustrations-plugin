@@ -624,7 +624,7 @@ async function main([command, ...rest]) {
 
 export {
   decodeUtf8, digest, finish, hslToHex, listColors, loadCatalog, normalizeColor, parseArgs, plainGlyph, recolor, resolveOutPath,
-  resolveVersion, searchCatalog, shadeFor, swapColors, assertSvg,
+  resolveVersion, searchCatalog, shadeFor, swapColors, assertSvg, VERSION,
 };
 
 /**

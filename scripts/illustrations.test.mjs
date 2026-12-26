@@ -5,14 +5,17 @@
  *   node scripts/illustrations.test.mjs
  *
  * Add --online to also fetch every catalogued file and compare its hash.
+ *
+ * What gets tested, by agreement: the functions illustrations.mjs exports,
+ * catalog.json, and the manifests. Ask before testing anywhere else.
  */
 
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
   assertSvg, decodeUtf8, digest, finish, listColors, loadCatalog, normalizeColor, parseArgs, recolor, resolveOutPath,
-  resolveVersion, searchCatalog, shadeFor, swapColors,
+  resolveVersion, searchCatalog, shadeFor, swapColors, VERSION,
 } from './illustrations.mjs';
 
 let pass = 0;
@@ -187,7 +190,30 @@ eq('every item is complete', catalog.items.every((i) =>
   catalog.sources[i.id.split('/')[0]] && ['scene', 'mark', 'spot'].includes(i.kind) && i.file &&
   versionsOf(i).every(({ hash }) => /^[0-9a-f]{32}$/.test(hash)) && Boolean(i.darkFile) === Boolean(i.darkHash) && i.tags.length > 1), true);
 eq('every item has a korean tag', catalog.items.every((i) => i.tags.some((t) => /[가-힣]/.test(t))), true);
+// Over every spot, because a wrong glyph or tag is one bad row that no example would hit.
+const spotItems = catalog.items.filter((i) => i.kind === 'spot');
+const lost = spotItems.filter((i) => {
+  const [glyph] = i.tags;
+  // Only a tag that starts with the glyph can match it. Searching all the others takes 13 seconds.
+  const rivals = spotItems.filter((other) => other.tags.some((tag) => tag.startsWith(glyph)));
+  return searchCatalog(rivals, glyph)[0]?.item !== i;
+});
+eq('every spot is the first hit for its own glyph', lost.map((i) => i.id).join(), '');
+const toned = spotItems.filter((i) => i.tags.includes('피부') && i.tags.includes('검은색'));
+eq('no spot is tagged as a skin tone it does not have', toned.map((i) => i.id).join(), '');
 eq('unDraw is not a source', JSON.stringify(catalog).toLowerCase().includes('undraw'), false);
+
+// --- manifests -------------------------------------------------------------
+const manifest = async (file) => JSON.parse(await readFile(new URL(`../${file}`, import.meta.url), 'utf8'));
+const marketplace = await manifest('.claude-plugin/marketplace.json');
+const versions = {
+  'marketplace.json metadata': marketplace.metadata.version,
+  'marketplace.json plugin': marketplace.plugins[0].version,
+};
+for (const file of ['.claude-plugin/plugin.json', 'plugin.json', 'gemini-extension.json']) {
+  versions[file] = (await manifest(file)).version;
+}
+for (const [where, version] of Object.entries(versions)) eq(`${where} has the CLI's version`, version, VERSION);
 
 if (process.argv.includes('--online')) {
   const files = catalog.items.flatMap(versionsOf);
