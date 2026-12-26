@@ -16,6 +16,10 @@ _Avoid_: Handcraft, accent, doodle, icon
 A small picture of one subject, such as a rocket or a padlock, that sits beside a heading or in a card and supports the text there.
 _Avoid_: Emoji (it names one **Source**'s artwork, not the kind), icon (a control in a menu or button, which this project does not supply), sticker
 
+**Style**:
+One of the looks a **Spot** is drawn in; the subject stays the same and only some styles can take the theme color.
+_Avoid_: Theme, variant
+
 **Source**:
 A library of **Scenes**, **Marks** or **Spots** whose license allows an agent to search it, save its files and share them in a public repository.
 _Avoid_: Provider, library

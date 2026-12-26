@@ -2,8 +2,8 @@
 
 **English** | [한국어](README.ko.md)
 
-Ask your coding agent for artwork, pick from a preview in your own theme color,
-and get an SVG saved into your project. Every built-in source has an open license
+Ask your coding agent for artwork, pick from a preview, and get an SVG saved into
+your project, in your own theme color where the artwork allows it. Every built-in source has an open license
 that allows commercial use.
 
 ```

@@ -26,7 +26,10 @@ const korean = new Map();
 for (const file of annotationFiles) {
   const root = await readJson(file);
   const { annotations } = root.annotations ?? root.annotationsDerived;
-  for (const [glyph, entry] of Object.entries(annotations)) korean.set(plainGlyph(glyph), entry.default ?? []);
+  for (const [glyph, entry] of Object.entries(annotations)) {
+    // Skin tones have entries of their own, which would tag the yellow picture "검은색".
+    if (!/[\u{1f3fb}-\u{1f3ff}]/u.test(glyph)) korean.set(plainGlyph(glyph).toLowerCase(), entry.default ?? []);
+  }
 }
 
 const NOISE = new Set(['a', 'an', 'and', 'in', 'of', 'on', 'or', 'the', 'to', 'with']);
@@ -58,7 +61,9 @@ const items = await Promise.all(
     const tone = meta.unicodeSkintones ? '/Default' : '';
     const [svg] = await readdir(path.join(assets, name + tone, 'Flat'));
     const file = `${encodeURIComponent(name)}${tone}/{folder}/${svg.replace(/_flat(?=(?:_default)?\.svg$)/, '_{suffix}')}`;
-    const glyph = plainGlyph(meta.glyph);
+    // From the code points: `glyph` is wrong for one emoji. Lowercase, as queries are (Ⓜ has a small form).
+    const points = meta.unicode.split(' ').map((hex) => Number.parseInt(hex, 16));
+    const glyph = plainGlyph(String.fromCodePoint(...points)).toLowerCase();
     const id = `fluent/${slug(name)}`;
     const named = new Set(id.split('/')[1].split('-'));
     const tags = [...new Set([glyph, ...wordsOf(meta.keywords), ...wordsOf(korean.get(glyph) ?? [])])];

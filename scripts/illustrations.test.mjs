@@ -148,7 +148,11 @@ eq('a spot by its glyph', spots('🚀')[0], 'fluent/rocket');
 eq('a glyph typed with a variation selector', spots('❤️')[0], 'fluent/red-heart');
 eq('a glyph typed with a skin tone', spots('👋🏽')[0], 'fluent/waving-hand');
 eq('spots stay out of scene searches', ids('rocket', { kind: 'scene' }).some((id) => id.startsWith('fluent/')), false);
-eq('scenes win ties over spots', ids('cart')[0].startsWith('flowbite/'), true);
+eq('a glyph that is a letter', spots('Ⓜ️')[0], 'fluent/circled-m');
+eq('a glyph that faces the other way', spots('👩‍🦼‍➡️')[0], 'fluent/woman-in-motorized-wheelchair-facing-right');
+eq('yellow hands are not tagged as another skin tone', spots('검은색').includes('fluent/waving-hand'), false);
+const kinds = searchCatalog(catalog.items, '여자 쇼핑').map((r) => r.item.kind);
+eq('spots never push a scene down', kinds.includes('spot') && kinds.lastIndexOf('scene') < kinds.indexOf('spot'), true);
 
 // A lossy decode would replace the byte and write that over the user's file.
 await code('non-utf8 svg is refused', 3, () => decodeUtf8(Buffer.from([0x63, 0x61, 0x66, 0xe9]), 't'));

@@ -47,7 +47,7 @@ There are only 86 scenes, so try two or three different subjects before concludi
 has nothing: for "no results found", try `empty`, `lost`, `question`. Results
 marked `partial match` missed one of your words, or matched only the start of one.
 
-Scenes come in two styles. Keep to the one the project already uses:
+Scenes come from two sources. Keep to the look the project already uses:
 
 - `flowbite`: soft gradients in one hue, product and commerce subjects, most
   with a version for dark backgrounds.

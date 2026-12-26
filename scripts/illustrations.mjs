@@ -219,9 +219,9 @@ function listColors(svg) {
  */
 function recolor(svg, palette, color) {
   if (!palette.primary) return { svg, count: 0 };
-  const flat = !palette.primary.startsWith('#');
+  const singleInk = !palette.primary.startsWith('#');
   const map = { [palette.primary]: color };
-  for (const tone of palette.tones) map[tone] = flat ? color : shadeFor(tone, palette.primary, color);
+  for (const tone of palette.tones) map[tone] = singleInk ? color : shadeFor(tone, palette.primary, color);
   return swapColors(svg, map);
 }
 
@@ -286,8 +286,9 @@ function termsOf(item) {
 
 /**
  * Rank items by how many query words they match, exact matches first. In a tie,
- * spots come last because they outnumber everything else, and then a match on
- * the name wins: "rocket" is the rocket before anything tagged with it.
+ * a match on the name wins: "rocket" is the rocket before anything tagged with
+ * it. Spots come after everything else, because they outnumber it and would
+ * push scenes out of a search without a kind.
  *
  * `partial` marks a result that missed a word or matched only the start of one
  * ("plane" in "planet"), so the caller can tell a lead from a find.
@@ -307,7 +308,6 @@ function searchCatalog(items, query, { kind, source } = {}) {
     })
     .filter(Boolean);
 
-  const isSpot = (item) => Number(item.kind === 'spot');
   return pool
     .map(({ item, terms }) => {
       const exact = words.filter((word) => terms.includes(word)).length;
@@ -317,11 +317,12 @@ function searchCatalog(items, query, { kind, source } = {}) {
       ).length;
       const names = item.id.split('/')[1].split('-').map(singular);
       const named = words.filter((word) => names.includes(word)).length;
-      return { item, hits: exact + started, exact, named, partial: exact < words.length };
+      const last = Number(item.kind === 'spot');
+      return { item, last, hits: exact + started, exact, named, partial: exact < words.length };
     })
     .filter(({ hits }) => hits > 0)
     .sort((a, b) =>
-      b.hits - a.hits || b.exact - a.exact || isSpot(a.item) - isSpot(b.item) || b.named - a.named);
+      a.last - b.last || b.hits - a.hits || b.exact - a.exact || b.named - a.named);
 }
 
 function findItem(catalog, id) {
@@ -487,7 +488,7 @@ async function cmdPreview({ _: ids, color, out, dark, style }) {
       const onDark = useDark || (dark && entry.item.kind !== 'scene');
       const notes = [
         dark && !onDark && 'No dark version',
-        accent && !version.palette.primary && 'Keeps its own colors',
+        !version.palette.primary && 'Keeps its own colors',
         size,
       ];
       const note = notes.filter(Boolean).map((text) => `<br>${text}`).join('');
