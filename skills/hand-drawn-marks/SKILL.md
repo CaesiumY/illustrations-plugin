@@ -16,7 +16,7 @@ its own. For artwork that fills a space, use the `find-illustration` skill.
 
 The CLI is `scripts/illustrations.mjs` in the plugin root
 (`${CLAUDE_PLUGIN_ROOT}/scripts/illustrations.mjs` in Claude Code). Elsewhere the
-root is two levels above this file's real path: if this folder is a symlink,
+root is two levels above the folder this file is in: if that folder is a symlink,
 resolve it first. It needs Node 18+ and is written `<cli>` below. `node <cli> --help` lists every option.
 
 ## 1. Search
@@ -72,7 +72,8 @@ The mark is decoration, so give it `aria-hidden="true"` (or `alt=""`) and
 nothing. To fit an underline to a heading of any width, set `width: 100%` with
 `preserveAspectRatio="none"` and a fixed height.
 
-When inlining into JSX, turn the `<!--! … -->` credit into `{/*! … */}`.
+When inlining into JSX, move the `<!--! … -->` credit inside the `<svg>` as
+`{/*! … */}`.
 
 Done when the mark points at or surrounds its target at both mobile and desktop
 widths. Look at it rendered if you can.

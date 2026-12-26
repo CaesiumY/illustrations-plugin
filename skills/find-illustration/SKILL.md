@@ -18,7 +18,7 @@ For an arrow, underline or circle that points at other content, use the
 
 The CLI is `scripts/illustrations.mjs` in the plugin root
 (`${CLAUDE_PLUGIN_ROOT}/scripts/illustrations.mjs` in Claude Code). Elsewhere the
-root is two levels above this file's real path: if this folder is a symlink,
+root is two levels above the folder this file is in: if that folder is a symlink,
 resolve it first. It needs Node 18+ and is written `<cli>` below. `node <cli> --help` lists every option.
 
 ## 1. Search
@@ -70,7 +70,8 @@ files. Then use the file in the code the user is working on, with `alt=""` when
 the text beside it already says the same thing.
 
 Keep the `<!--! … -->` credit at the top of the file: it is the notice Flowbite's
-MIT license requires. When inlining into JSX, turn it into `{/*! … */}`.
+MIT license requires. When inlining into JSX, move it inside
+the `<svg>` as `{/*! … */}`.
 
 If the user is building a template, theme or UI kit to sell or distribute, tell
 them that Flowbite also asks for a visible link to
