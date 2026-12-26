@@ -19,10 +19,12 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const UA = `illustrations-plugin/${VERSION}`;
 const MAX_LIMIT = 50;
 const MAX_PREVIEW = 12;
+/** Above this, a file is worth a warning before it lands in a web page. */
+const LARGE_FILE = 100 * 1024;
 const UNDRAW_PRIMARY = '#6c63ff';
 
 class CliError extends Error {
@@ -210,11 +212,16 @@ function listColors(svg) {
   return [...tally].sort((a, b) => b[1] - a[1]);
 }
 
-/** Recolor catalog artwork. Highlights is single-color, so every tone becomes `color`. */
-function recolor(svg, source, color) {
-  const flat = !source.primary.startsWith('#');
-  const map = { [source.primary]: color };
-  for (const tone of source.tones) map[tone] = flat ? color : shadeFor(tone, source.primary, color);
+/**
+ * Recolor catalog artwork by its palette. Without a primary it has no single
+ * accent to replace, so it is left alone. Highlights and mono spots are
+ * single-color, so every tone becomes `color`.
+ */
+function recolor(svg, palette, color) {
+  if (!palette.primary) return { svg, count: 0 };
+  const flat = !palette.primary.startsWith('#');
+  const map = { [palette.primary]: color };
+  for (const tone of palette.tones) map[tone] = flat ? color : shadeFor(tone, palette.primary, color);
   return swapColors(svg, map);
 }
 
@@ -265,6 +272,12 @@ const singular = (word) =>
         // "parties", "party", "selfies" and "selfie" all have to meet.
         .replace(/(?:ie|y)$/, 'i');
 
+/**
+ * An emoji without its variation selector or skin tone, which differ between
+ * keyboards while the picture is the same.
+ */
+const plainGlyph = (text) => text.replace(/[\u{fe0f}\u{1f3fb}-\u{1f3ff}]/gu, '');
+
 /** An item's search terms: its tags, the words of its name, and the name run together. */
 function termsOf(item) {
   const name = item.id.split('/')[1];
@@ -272,7 +285,9 @@ function termsOf(item) {
 }
 
 /**
- * Rank items by how many query words they match, exact matches first.
+ * Rank items by how many query words they match, exact matches first. In a tie,
+ * spots come last because they outnumber everything else, and then a match on
+ * the name wins: "rocket" is the rocket before anything tagged with it.
  *
  * `partial` marks a result that missed a word or matched only the start of one
  * ("plane" in "planet"), so the caller can tell a lead from a find.
@@ -282,7 +297,7 @@ function searchCatalog(items, query, { kind, source } = {}) {
     .filter((item) => (!kind || item.kind === kind) && (!source || item.id.startsWith(`${source}/`)))
     .map((item) => ({ item, terms: termsOf(item) }));
   const known = new Set(pool.flatMap(({ terms }) => terms));
-  const words = query
+  const words = plainGlyph(query)
     .toLowerCase()
     .split(/[\s,]+/)
     .flatMap((word) => {
@@ -292,6 +307,7 @@ function searchCatalog(items, query, { kind, source } = {}) {
     })
     .filter(Boolean);
 
+  const isSpot = (item) => Number(item.kind === 'spot');
   return pool
     .map(({ item, terms }) => {
       const exact = words.filter((word) => terms.includes(word)).length;
@@ -299,10 +315,13 @@ function searchCatalog(items, query, { kind, source } = {}) {
       const started = words.filter(
         (word) => word.length > 1 && !terms.includes(word) && terms.some((t) => t.startsWith(word)),
       ).length;
-      return { item, hits: exact + started, exact, partial: exact < words.length };
+      const names = item.id.split('/')[1].split('-').map(singular);
+      const named = words.filter((word) => names.includes(word)).length;
+      return { item, hits: exact + started, exact, named, partial: exact < words.length };
     })
     .filter(({ hits }) => hits > 0)
-    .sort((a, b) => b.hits - a.hits || b.exact - a.exact);
+    .sort((a, b) =>
+      b.hits - a.hits || b.exact - a.exact || isSpot(a.item) - isSpot(b.item) || b.named - a.named);
 }
 
 function findItem(catalog, id) {
@@ -311,15 +330,43 @@ function findItem(catalog, id) {
   return { item, source: catalog.sources[id.split('/')[0]] };
 }
 
+/**
+ * The file behind one version of an item: a style of a spot, or the light or
+ * dark version of anything else. `palette` holds the colors `recolor` may change.
+ */
+function resolveVersion({ item, source }, { dark, style } = {}) {
+  const name = item.id.split('/')[1];
+  if (dark && !item.darkFile) throw new CliError(`${item.id} has no dark version.`, 3);
+  if (!source.styles) {
+    if (style !== undefined) throw new CliError(`${item.id} has one style, so --style does not apply.`, 1);
+    return {
+      url: source.base + (dark ? item.darkFile : item.file),
+      hash: dark ? item.darkHash : item.hash,
+      filename: `${name}${dark ? '-dark' : ''}.svg`,
+      palette: source,
+    };
+  }
+  const [standard] = Object.keys(source.styles);
+  const chosen = style ?? standard;
+  if (!Object.hasOwn(source.styles, chosen)) {
+    throw new CliError(`--style must be one of: ${Object.keys(source.styles).join(', ')}`, 1);
+  }
+  const palette = source.styles[chosen];
+  return {
+    url: source.base + item.file.replace('{folder}', palette.folder).replace('{suffix}', palette.suffix),
+    hash: item.hashes[chosen],
+    filename: `${name}${chosen === standard ? '' : `-${chosen}`}.svg`,
+    palette,
+  };
+}
+
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex').slice(0, 32);
 
 /**
  * Fetch one file and check it against the recorded hash. Two of the hosts are
  * plain CDNs that can change under us, and this lands in the user's codebase.
  */
-async function fetchArtwork({ item, source }, dark) {
-  if (dark && !item.darkFile) throw new CliError(`${item.id} has no dark version.`, 3);
-  const url = source.base + (dark ? item.darkFile : item.file);
+async function fetchArtwork({ url, hash }) {
   let bytes;
   try {
     const res = await fetch(url, { headers: { 'User-Agent': UA } });
@@ -328,7 +375,7 @@ async function fetchArtwork({ item, source }, dark) {
   } catch (cause) {
     throw new CliError(`Could not fetch ${url}\n  ${cause.message}`, 2);
   }
-  if (digest(bytes) !== (dark ? item.darkHash : item.hash)) {
+  if (digest(bytes) !== hash) {
     throw new CliError(`${url} has changed since it was catalogued, so it was not used.`, 3);
   }
   return bytes.toString('utf8');
@@ -373,6 +420,12 @@ async function save(file, text) {
 // Commands
 // ---------------------------------------------------------------------------
 
+/** A size to warn about, or nothing. A few multicolor spots run to half a megabyte. */
+const sizeNote = (svg) => {
+  const size = Buffer.byteLength(svg);
+  return size > LARGE_FILE ? `${Math.round(size / 1024)} KB` : '';
+};
+
 const say = (line = '') => process.stdout.write(`${line}\n`);
 
 async function cmdSearch({ _: words, limit = '8', kind, source, json }) {
@@ -382,8 +435,8 @@ async function cmdSearch({ _: words, limit = '8', kind, source, json }) {
     throw new CliError(`--limit must be 1 to ${MAX_LIMIT}, got "${limit}".`, 1);
   }
   const catalog = await loadCatalog();
-  if (kind !== undefined && !['scene', 'mark'].includes(kind)) {
-    throw new CliError('--kind must be "scene" or "mark".', 1);
+  if (kind !== undefined && !['scene', 'mark', 'spot'].includes(kind)) {
+    throw new CliError('--kind must be "scene", "mark" or "spot".', 1);
   }
   if (source !== undefined && !Object.hasOwn(catalog.sources, source)) {
     throw new CliError(`--source must be one of: ${Object.keys(catalog.sources).join(', ')}`, 1);
@@ -407,7 +460,7 @@ async function cmdSearch({ _: words, limit = '8', kind, source, json }) {
   }
 }
 
-async function cmdPreview({ _: ids, color, out, dark }) {
+async function cmdPreview({ _: ids, color, out, dark, style }) {
   if (!ids.length || ids.length > MAX_PREVIEW) {
     throw new CliError(`preview takes 1 to ${MAX_PREVIEW} ids from \`search\`.`, 1);
   }
@@ -416,16 +469,28 @@ async function cmdPreview({ _: ids, color, out, dark }) {
   const accent = color === undefined ? null : normalizeColor(color);
   const catalog = await loadCatalog();
   const found = ids.map((id) => findItem(catalog, id));
+  if (style !== undefined && !found.some(({ source }) => source.styles)) {
+    throw new CliError('--style applies to spots, and none of these ids is one.', 1);
+  }
+  const large = [];
   const cells = await Promise.all(
     found.map(async (entry, i) => {
       const useDark = dark && Boolean(entry.item.darkFile);
-      let svg = finish(await fetchArtwork(entry, useDark), entry.source);
-      if (accent) svg = recolor(svg, entry.source, accent.color).svg;
+      const version = resolveVersion(entry, { dark: useDark, style: entry.source.styles && style });
+      let svg = finish(await fetchArtwork(version), entry.source);
+      if (accent) svg = recolor(svg, version.palette, accent.color).svg;
+      const size = sizeNote(svg);
+      if (size) large.push(`${entry.item.id} is ${size}`);
       const uri = `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`;
       const { name, license } = entry.source;
-      // Marks have one version, which has to be judged on the page's own background.
-      const onDark = useDark || (dark && entry.item.kind === 'mark');
-      const note = dark && !onDark ? '<br>No dark version' : '';
+      // Marks and spots have no dark version, so they are judged on the page's own background.
+      const onDark = useDark || (dark && entry.item.kind !== 'scene');
+      const notes = [
+        dark && !onDark && 'No dark version',
+        accent && !version.palette.primary && 'Keeps its own colors',
+        size,
+      ];
+      const note = notes.filter(Boolean).map((text) => `<br>${text}`).join('');
       return `<figure><div${onDark ? ' class="dark"' : ''}><img src="${uri}" alt=""></div><figcaption><b>${i + 1}. ${entry.item.id.split('/')[1]}</b><br>${name}, ${license}${note}</figcaption></figure>`;
     }),
   );
@@ -438,31 +503,38 @@ ${cells.join('\n')}
 `,
   );
   say(`Preview ${path.resolve(file)}`);
+  for (const line of large) say(`Large file: ${line}`);
 }
 
-async function cmdGet({ _: ids, out, color, dark }) {
+async function cmdGet({ _: ids, out, color, dark, style }) {
   if (ids.length !== 1 || !out) {
     throw new CliError('get takes one id and a destination: get <id> --out <path>', 1);
   }
   const accent = color === undefined ? null : normalizeColor(color);
   const entry = findItem(await loadCatalog(), ids[0]);
   const { item, source } = entry;
-  const target = await resolveOutPath(out, `${item.id.split('/')[1]}${dark ? '-dark' : ''}.svg`);
+  const version = resolveVersion(entry, { dark, style });
+  const target = await resolveOutPath(out, version.filename);
 
-  let svg = finish(await fetchArtwork(entry, dark), source);
-  // Marks default to currentColor so they follow the text beside them.
-  const applied = accent?.color ?? (item.kind === 'mark' ? 'currentColor' : null);
+  let svg = finish(await fetchArtwork(version), source);
+  const { primary } = version.palette;
+  // Single-color marks and spots default to currentColor so they follow the text beside them.
+  const applied = accent?.color ?? (item.kind !== 'scene' && primary ? 'currentColor' : null);
   let count = 0;
-  if (applied) ({ svg, count } = recolor(svg, source, applied));
+  if (applied) ({ svg, count } = recolor(svg, version.palette, applied));
   await save(target, svg);
 
   say(`Saved ${target}`);
-  if (accent) {
+  if (accent && !primary) {
+    say('Kept its own colors: this style cannot take a theme color. Pass --style mono for one that can.');
+  } else if (accent) {
     say(count ? `Recolored to ${accent.color} (${count} places)` : 'No accent color found, so nothing was recolored.');
     if (accent.note) say(`  ${accent.note}`);
   } else if (applied) {
     say('Uses currentColor: inline the SVG to inherit the text color. In an <img> or CSS background it renders black, so pass --color there.');
   }
+  const size = sizeNote(svg);
+  if (size) say(`Large file: ${size}.${source.styles ? ' The flat style is much smaller.' : ''}`);
   say(`Credit: ${source.credit}`);
 }
 
@@ -496,19 +568,20 @@ async function cmdRecolor({ _: files, color, from = UNDRAW_PRIMARY, out }) {
 
 const USAGE = `illustrations: openly licensed SVG artwork for your project
 
-  search <words> [--kind scene|mark] [--source <name>] [--limit 8] [--json]
-  preview <id...> [--color <c>] [--dark] [--out <file.html>]
-  get <id> --out <dir|file.svg> [--color <c>] [--dark]
+  search <words> [--kind scene|mark|spot] [--source <name>] [--limit 8] [--json]
+  preview <id...> [--color <c>] [--dark] [--style <s>] [--out <file.html>]
+  get <id> --out <dir|file.svg> [--color <c>] [--dark] [--style <s>]
   recolor <file.svg> --color <c> [--from ${UNDRAW_PRIMARY}] [--out <dir|file.svg>]
 
 Colors: #3b82f6, "214 92% 58%", hsl(), rgb(), oklch(), oklab()
-Sources: flowbite, open-doodles (scenes), highlights (marks)
+Styles, for spots: flat (default), color, mono. Only mono takes --color.
+Sources: flowbite, open-doodles (scenes), highlights (marks), fluent (spots)
 `;
 
 const COMMANDS = {
   search: [cmdSearch, ['kind', 'source', 'limit'], ['json']],
-  preview: [cmdPreview, ['color', 'out'], ['dark']],
-  get: [cmdGet, ['color', 'out'], ['dark']],
+  preview: [cmdPreview, ['color', 'out', 'style'], ['dark']],
+  get: [cmdGet, ['color', 'out', 'style'], ['dark']],
   recolor: [cmdRecolor, ['color', 'from', 'out'], []],
 };
 
@@ -549,8 +622,8 @@ async function main([command, ...rest]) {
 }
 
 export {
-  decodeUtf8, digest, finish, hslToHex, listColors, loadCatalog, normalizeColor, parseArgs, recolor, resolveOutPath,
-  searchCatalog, shadeFor, swapColors, assertSvg,
+  decodeUtf8, digest, finish, hslToHex, listColors, loadCatalog, normalizeColor, parseArgs, plainGlyph, recolor, resolveOutPath,
+  resolveVersion, searchCatalog, shadeFor, swapColors, assertSvg,
 };
 
 /**

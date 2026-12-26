@@ -1,7 +1,7 @@
 {
   "name": "illustrations",
-  "version": "1.0.0",
-  "description": "Find openly licensed illustrations and hand-drawn marks, and save them into your project as SVGs in your theme color",
+  "version": "1.1.0",
+  "description": "Find openly licensed illustrations, small spot pictures and hand-drawn marks, and save them into your project as SVGs, in your theme color where the artwork allows it",
   "author": {
     "name": "ChangSik Yoon",
     "url": "https://github.com/CaesiumY"
@@ -9,6 +9,6 @@
   "homepage": "https://github.com/CaesiumY/illustrations-plugin",
   "repository": "https://github.com/CaesiumY/illustrations-plugin",
   "license": "MIT",
-  "keywords": ["illustration", "svg", "flowbite", "open-doodles", "hand-drawn", "doodle", "undraw", "assets", "design", "frontend"],
+  "keywords": ["illustration", "svg", "flowbite", "open-doodles", "fluent-emoji", "emoji", "hand-drawn", "doodle", "undraw", "assets", "design", "frontend"],
   "skills": "./skills/"
 }

@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
   assertSvg, decodeUtf8, digest, finish, listColors, loadCatalog, normalizeColor, parseArgs, recolor, resolveOutPath,
-  searchCatalog, shadeFor, swapColors,
+  resolveVersion, searchCatalog, shadeFor, swapColors,
 } from './illustrations.mjs';
 
 let pass = 0;
@@ -83,6 +83,26 @@ eq('marks take currentColor in both inks', recolor('<svg><a fill="black"/><a fil
   '<svg><a fill="currentColor"/><a fill="currentColor"/></svg>');
 eq('"black" in text is not a color', recolor('<svg><text>black</text></svg>', highlights, '#ff0000').count, 0);
 
+const { fluent } = catalog.sources;
+const rocket = { item: catalog.items.find((i) => i.id === 'fluent/rocket'), source: fluent };
+const mono = resolveVersion(rocket, { style: 'mono' });
+eq('a mono spot takes the theme color and keeps its white', recolor('<svg><a fill="#212121"/><a fill="white"/></svg>', mono.palette, '#e11d48').svg,
+  '<svg><a fill="#e11d48"/><a fill="white"/></svg>');
+const kept = recolor('<svg><a fill="#212121"/></svg>', resolveVersion(rocket, {}).palette, '#e11d48');
+eq('a multicolor spot keeps its own colors', `${kept.count} ${kept.svg}`, '0 <svg><a fill="#212121"/></svg>');
+
+// --- versions --------------------------------------------------------------
+eq('a spot is flat unless asked', resolveVersion(rocket, {}).url.endsWith('/assets/Rocket/Flat/rocket_flat.svg'), true);
+eq('a style picks its own file', mono.url.endsWith('/assets/Rocket/High%20Contrast/rocket_high_contrast.svg'), true);
+eq('spot urls are pinned to a commit', /\/fluentui-emoji\/[0-9a-f]{40}\/assets\//.test(mono.url), true);
+eq('styles do not overwrite each other', ['flat', 'color', 'mono'].map((style) => resolveVersion(rocket, { style }).filename).join(),
+  'rocket.svg,rocket-color.svg,rocket-mono.svg');
+const cart = { item: catalog.items.find((i) => i.id === 'flowbite/woman-shopping-cart'), source: flowbite };
+eq('a dark version has its own name', resolveVersion(cart, { dark: true }).filename, 'woman-shopping-cart-dark.svg');
+await code('unknown style', 1, () => resolveVersion(rocket, { style: 'neon' }));
+await code('a scene has no styles', 1, () => resolveVersion(cart, { style: 'mono' }));
+await code('a spot has no dark version', 3, () => resolveVersion(rocket, { dark: true }));
+
 // --- svg -------------------------------------------------------------------
 await code('html with an inline logo is not an svg', 3, () => assertSvg('<html><svg></svg></html>', 't'));
 await code('namespaced root is rejected', 3, () => assertSvg('<svg:svg/>', 't'));
@@ -107,19 +127,28 @@ eq('hyphens are optional', ['sign-up', 'e-commerce', 'real-estate', 'arrow-13'].
 for (const [one, many] of [['selfie', 'selfies'], ['party', 'parties'], ['delivery', 'deliveries'], ['holiday', 'holidays']]) {
   eq(`${many} finds what ${one} finds`, ids(many).join(), ids(one).join());
 }
-eq('"news" is not "new"', ids('news').length, 0);
+eq('"news" is not "new"', ids('news', { kind: 'scene' }).length, 0);
 eq('"notes" is not "not"', ids('notes').some((id) => id.includes('404')), false);
-eq('"bus" is not "burst"', ids('bus').length, 0);
-eq('a prefix is only partial', searchCatalog(catalog.items, 'planes').every((r) => r.partial), true);
+eq('"bus" is not "burst"', ids('bus', { kind: 'mark' }).length, 0);
+eq('a prefix is only partial', searchCatalog(catalog.items, 'planes', { kind: 'scene' }).every((r) => r.partial), true);
 eq('partial matches are marked', searchCatalog(catalog.items, 'hospital login')[0].partial, true);
 eq('"art" does not find "cart"', ids('art').includes('flowbite/woman-shopping-cart'), false);
-eq('no hit is empty', ids('hospital').length, 0);
+eq('no hit is empty', ids('hospital', { kind: 'scene' }).length, 0);
 for (const word of ['arrow', 'circle', 'underline', 'star', 'box']) {
   const plural = word === 'box' ? 'boxes' : `${word}s`;
   eq(`${plural} finds every ${word}`, ids(word).every((id) => ids(plural).includes(id)), true);
 }
 eq('kind filter', ids('화살표', { kind: 'scene' }).length, 0);
 eq('direction', ids('left arrow').slice(0, 3).sort().join(), 'highlights/arrow-2,highlights/arrow-3,highlights/arrow-9');
+
+const spots = (q) => ids(q, { kind: 'spot' });
+eq('a spot by english name', spots('rocket')[0], 'fluent/rocket');
+eq('a spot by korean name', spots('자물쇠').includes('fluent/locked'), true);
+eq('a spot by its glyph', spots('🚀')[0], 'fluent/rocket');
+eq('a glyph typed with a variation selector', spots('❤️')[0], 'fluent/red-heart');
+eq('a glyph typed with a skin tone', spots('👋🏽')[0], 'fluent/waving-hand');
+eq('spots stay out of scene searches', ids('rocket', { kind: 'scene' }).some((id) => id.startsWith('fluent/')), false);
+eq('scenes win ties over spots', ids('cart')[0].startsWith('flowbite/'), true);
 
 // A lossy decode would replace the byte and write that over the user's file.
 await code('non-utf8 svg is refused', 3, () => decodeUtf8(Buffer.from([0x63, 0x61, 0x66, 0xe9]), 't'));
@@ -143,29 +172,32 @@ try {
 }
 
 // --- catalog ---------------------------------------------------------------
+/** Every file of an item: its styles, or its light and dark versions. */
+const versionsOf = (item) => {
+  const source = catalog.sources[item.id.split('/')[0]];
+  const options = source.styles ? Object.keys(source.styles).map((style) => ({ style })) : [{}, ...(item.darkFile ? [{ dark: true }] : [])];
+  return options.map((option) => ({ source, ...resolveVersion({ item, source }, option) }));
+};
 eq('ids are unique', new Set(catalog.items.map((i) => i.id)).size, catalog.items.length);
 eq('every item is complete', catalog.items.every((i) =>
-  catalog.sources[i.id.split('/')[0]] && ['scene', 'mark'].includes(i.kind) && i.file &&
-  /^[0-9a-f]{32}$/.test(i.hash) && Boolean(i.darkFile) === Boolean(i.darkHash) && i.tags.length > 1), true);
+  catalog.sources[i.id.split('/')[0]] && ['scene', 'mark', 'spot'].includes(i.kind) && i.file &&
+  versionsOf(i).every(({ hash }) => /^[0-9a-f]{32}$/.test(hash)) && Boolean(i.darkFile) === Boolean(i.darkHash) && i.tags.length > 1), true);
 eq('every item has a korean tag', catalog.items.every((i) => i.tags.some((t) => /[가-힣]/.test(t))), true);
 eq('unDraw is not a source', JSON.stringify(catalog).toLowerCase().includes('undraw'), false);
 
 if (process.argv.includes('--online')) {
-  const files = catalog.items.flatMap((i) => {
-    const source = catalog.sources[i.id.split('/')[0]];
-    return [[i.file, i.hash], [i.darkFile, i.darkHash]].filter(([f]) => f).map(([f, h]) => ({ url: source.base + f, h, source }));
-  });
+  const files = catalog.items.flatMap(versionsOf);
   let next = 0;
-  await Promise.all(Array.from({ length: 8 }, async () => {
+  await Promise.all(Array.from({ length: 24 }, async () => {
     while (next < files.length) {
-      const { url, h, source } = files[next++];
+      const { url, hash, source, palette } = files[next++];
       const res = await fetch(url);
       const bytes = Buffer.from(await res.arrayBuffer());
-      eq(url, digest(bytes), h);
+      eq(url, digest(bytes), hash);
       const svg = finish(bytes.toString('utf8'), source);
       // An embedded bitmap keeps its own colors, so the artwork cannot be themed.
       eq(`no bitmap: ${url}`, svg.includes('<image'), false);
-      eq(`accent found: ${url}`, recolor(svg, source, '#e11d48').count > 0, true);
+      if (palette.primary) eq(`accent found: ${url}`, recolor(svg, palette, '#e11d48').count > 0, true);
     }
   }));
 }
