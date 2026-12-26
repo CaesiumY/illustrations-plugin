@@ -29,7 +29,7 @@ Recolored to #e11d48 (73 places)
 **Claude Code**
 
 ```bash
-/plugin marketplace add CaesiumY/undraw-plugin
+/plugin marketplace add CaesiumY/illustrations-plugin
 ```
 
 이어서 `/plugin install illustrations@illustrations-plugin`을 실행합니다.
@@ -37,7 +37,7 @@ Recolored to #e11d48 (73 places)
 **Gemini CLI**
 
 ```bash
-gemini extensions install https://github.com/CaesiumY/undraw-plugin
+gemini extensions install https://github.com/CaesiumY/illustrations-plugin
 ```
 
 **Codex, Cursor, Copilot, VS Code, Kiro**: 각 호스트의 플러그인 설치 기능에 이
