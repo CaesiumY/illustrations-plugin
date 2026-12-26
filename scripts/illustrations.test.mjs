@@ -62,6 +62,13 @@ eq('short hex is the same color', swapColors('<svg fill="#36F"/><a fill="#3366ff
 eq('references are not colors', swapColors('<a fill="url(#abc)"/><use href="#abc"/>', { '#aabbcc': '#000000' }).count, 0);
 eq('named and rgb() accents', swapColors('<a fill="red"/><style>.b{fill:rgb(1, 2, 3)}</style><text>red</text>',
   { red: '#000000', 'rgb(1, 2, 3)': '#000000' }).count, 2);
+// Browsers use the last declaration, so a surviving twin keeps the old color on screen.
+eq('figma display-p3 twin goes with its color',
+  swapColors('<a fill="#6C63FF" style="fill:#6C63FF;fill:color(display-p3 0.4 0.3 1);fill-opacity:1"/>', { '#6c63ff': '#ff0000' }).svg,
+  '<a fill="#ff0000" style="fill:#ff0000;fill-opacity:1"/>');
+eq('other display-p3 colors stay', swapColors('<a style="fill:#111111;fill:color(display-p3 0 0 0)"/>', { '#6c63ff': '#ff0000' }).svg,
+  '<a style="fill:#111111;fill:color(display-p3 0 0 0)"/>');
+eq('entities are not colors', listColors('<text>Caf&#233;</text>').length, 0);
 eq('every form is listed', listColors('<a fill="#f50"/><a fill="#FF5500"/><a stroke="red" fill="none"/>').join(' '), '#ff5500,2 red,1');
 eq('one pass', swapColors('<a fill="#111111"/><a fill="#222222"/>', { '#111111': '#222222', '#222222': '#333333' }).svg,
   '<a fill="#222222"/><a fill="#333333"/>');
@@ -97,6 +104,10 @@ eq('korean', ids('장바구니')[0].startsWith('flowbite/'), true);
 // The expected item sits deep in the catalog, so an unranked list fails this.
 eq('full matches rank first', ids('delivery boxes', { kind: 'scene' })[0], 'flowbite/woman-scooter-transporting');
 eq('hyphens are optional', ['sign-up', 'e-commerce', 'real-estate', 'arrow-13'].every((q) => !searchCatalog(catalog.items, q)[0].partial), true);
+for (const [one, many] of [['selfie', 'selfies'], ['party', 'parties'], ['delivery', 'deliveries'], ['holiday', 'holidays']]) {
+  eq(`${many} finds what ${one} finds`, ids(many).join(), ids(one).join());
+}
+eq('"news" is not "new"', ids('news').length, 0);
 eq('"notes" is not "not"', ids('notes').some((id) => id.includes('404')), false);
 eq('"bus" is not "burst"', ids('bus').length, 0);
 eq('a prefix is only partial', searchCatalog(catalog.items, 'planes').every((r) => r.partial), true);

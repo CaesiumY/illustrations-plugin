@@ -41,6 +41,7 @@ node <cli> preview <id> <id> <id> --color "214 92% 58%"
 
 Pass the color the mark will have on the page, read from the project's
 stylesheet: the theme's primary color to stand out, or the text color to blend in.
+Add `--dark` when the page background is dark.
 
 Open the resulting HTML where the user can see it, or give them its path if you
 cannot. It goes to the temp folder unless you pass `--out <file.html>`. Ask which

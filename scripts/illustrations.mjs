@@ -161,11 +161,17 @@ function shadeFor(tone, primary, color) {
 const longHex = (hex) =>
   (hex.length === 4 ? `#${[...hex.slice(1)].map((c) => c + c).join('')}` : hex).toLowerCase();
 
-/** A hex color, but not the `#abc` of `url(#abc)` or `href="#abc"`, and not half of an 8-digit one. */
-const HEX = String.raw`(?<!url\(\s*["']?|href=["'])#(?:[0-9a-f]{6}|[0-9a-f]{3})(?![\w-])`;
+/** A hex color, but not `url(#abc)`, `href="#abc"`, the entity `&#233;` or half of an 8-digit one. */
+const HEX = String.raw`(?<!url\(\s*["']?|href=["']|&)#(?:[0-9a-f]{6}|[0-9a-f]{3})(?![\w-])`;
 
 /** Where a named color or `rgb()` is a color rather than text: a paint attribute or CSS declaration. */
 const PAINT = String.raw`(?<=(?:fill|stroke|color)\s*(?:=\s*["']|:)\s*)`;
+
+/** The key a color is looked up by, however the file writes it. */
+const colorKey = (text) => (text.startsWith('#') ? longHex(text) : text.toLowerCase());
+
+/** Figma follows each color with a wide-gamut twin that overrides it: `fill:#f00;fill:color(display-p3 …)`. */
+const WIDE_GAMUT = /\b(fill|stroke|stop-color)(\s*:\s*)([^;"'{}]+?)\s*;\s*\1\s*:\s*color\([^)]*\)/gi;
 
 /**
  * Swap colors. `map` is { color: replacement }, with hex keys in the 6-digit form.
@@ -179,8 +185,12 @@ function swapColors(svg, map) {
     .map((key) => key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   const pattern = literals.length ? `${HEX}|${PAINT}(?:${literals.join('|')})(?![\\w-])` : HEX;
   let count = 0;
-  const out = svg.replace(new RegExp(pattern, 'gi'), (hit) => {
-    const key = hit.startsWith('#') ? longHex(hit) : hit.toLowerCase();
+  // Drop the twin of every color about to change, or the old color still shows.
+  const single = svg.replace(WIDE_GAMUT, (whole, property, colon, value) =>
+    Object.hasOwn(map, colorKey(value)) ? property + colon + value : whole,
+  );
+  const out = single.replace(new RegExp(pattern, 'gi'), (hit) => {
+    const key = colorKey(hit);
     if (!Object.hasOwn(map, key)) return hit;
     count += 1;
     return map[key];
@@ -194,7 +204,7 @@ function listColors(svg) {
   const pattern = new RegExp(`${HEX}|${PAINT}(?:[a-z]+\\([^)]*\\)|[a-z]+)`, 'gi');
   for (const [hit] of svg.matchAll(pattern)) {
     if (/^(?:none|transparent|inherit|url\(.*)$/i.test(hit)) continue;
-    const key = hit.startsWith('#') ? longHex(hit) : hit.toLowerCase();
+    const key = colorKey(hit);
     tally.set(key, (tally.get(key) ?? 0) + 1);
   }
   return [...tally].sort((a, b) => b[1] - a[1]);
@@ -247,10 +257,13 @@ function finish(svg, source) {
 
 /** Applied to queries and tags alike, so it only has to be consistent, not perfect English. */
 const singular = (word) =>
-  word
-    .replace(/ies$/, 'y')
-    .replace(/(x|ch|sh|ss)es$/, '$1')
-    .replace(/([^su])s$/, '$1');
+  word === 'news'
+    ? word
+    : word
+        .replace(/(x|ch|sh|ss)es$/, '$1')
+        .replace(/([^su])s$/, '$1')
+        // "parties", "party", "selfies" and "selfie" all have to meet.
+        .replace(/(?:ie|y)$/, 'i');
 
 /** An item's search terms: its tags, the words of its name, and the name run together. */
 function termsOf(item) {
@@ -410,8 +423,10 @@ async function cmdPreview({ _: ids, color, out, dark }) {
       if (accent) svg = recolor(svg, entry.source, accent.color).svg;
       const uri = `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`;
       const { name, license } = entry.source;
-      const note = dark && !useDark ? '<br>No dark version' : '';
-      return `<figure><div${useDark ? ' class="dark"' : ''}><img src="${uri}" alt=""></div><figcaption><b>${i + 1}. ${entry.item.id.split('/')[1]}</b><br>${name}, ${license}${note}</figcaption></figure>`;
+      // Marks have one version, which has to be judged on the page's own background.
+      const onDark = useDark || (dark && entry.item.kind === 'mark');
+      const note = dark && !onDark ? '<br>No dark version' : '';
+      return `<figure><div${onDark ? ' class="dark"' : ''}><img src="${uri}" alt=""></div><figcaption><b>${i + 1}. ${entry.item.id.split('/')[1]}</b><br>${name}, ${license}${note}</figcaption></figure>`;
     }),
   );
   await save(
@@ -465,8 +480,7 @@ async function cmdRecolor({ _: files, color, from = UNDRAW_PRIMARY, out }) {
     throw new CliError('--from takes a 3 or 6-digit hex color, or a color as the file writes it.', 1);
   }
   const accent = normalizeColor(color);
-  const key = from.startsWith('#') ? longHex(from) : from.toLowerCase();
-  const result = swapColors(svg, { [key]: accent.color });
+  const result = swapColors(svg, { [colorKey(from)]: accent.color });
   if (!result.count) {
     const colors = listColors(svg).slice(0, 8).map(([name, n]) => `${name} (${n}x)`);
     throw new CliError(

@@ -49,7 +49,9 @@ node <cli> preview <id> <id> <id> --color "214 92% 58%"
 ```
 
 Pass the color exactly as the stylesheet declares it: hex, bare HSL channels,
-`hsl()`, `rgb()` and `oklch()` all work.
+`hsl()`, `rgb()` and `oklch()` all work. Add `--dark` when the page background is
+dark. `open-doodles` has no dark versions, and its black ink disappears on a dark
+background, so give it a light panel or choose `flowbite` there.
 
 Open the resulting HTML where the user can see it, or give them its path if you
 cannot. It goes to the temp folder unless you pass `--out <file.html>`. Ask which number they want, and in the same message propose the save
