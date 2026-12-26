@@ -157,25 +157,47 @@ function shadeFor(tone, primary, color) {
   return toHex(...channelsOf(color).map((c) => c + (target - c) * amount));
 }
 
+/** `#36f` to `#3366ff`. Minifiers shorten colors, so both forms mean the same one. */
+const longHex = (hex) =>
+  (hex.length === 4 ? `#${[...hex.slice(1)].map((c) => c + c).join('')}` : hex).toLowerCase();
+
+/** A hex color, but not the `#abc` of `url(#abc)` or `href="#abc"`, and not half of an 8-digit one. */
+const HEX = String.raw`(?<!url\(\s*["']?|href=["'])#(?:[0-9a-f]{6}|[0-9a-f]{3})(?![\w-])`;
+
+/** Where a named color or `rgb()` is a color rather than text: a paint attribute or CSS declaration. */
+const PAINT = String.raw`(?<=(?:fill|stroke|color)\s*(?:=\s*["']|:)\s*)`;
+
 /**
- * Swap color literals. `map` is { literal: replacement }. Returns { svg, count }.
+ * Swap colors. `map` is { color: replacement }, with hex keys in the 6-digit form.
+ * Returns { svg, count }.
  *
- * One pass, so a replacement that happens to equal another literal is not
- * replaced again. The trailing guard keeps `#6c63ff` off the front of an
- * 8-digit `#6c63ff80`. Named colors match only as a whole attribute value.
+ * One pass, so a replacement that equals another key is not replaced again.
  */
 function swapColors(svg, map) {
-  const hexes = Object.keys(map).filter((k) => k.startsWith('#'));
-  const names = Object.keys(map).filter((k) => !k.startsWith('#'));
-  const parts = [];
-  if (hexes.length) parts.push(`(?:${hexes.join('|')})(?![0-9a-f])`);
-  if (names.length) parts.push(`(?<=(?:fill|stroke|stop-color)=")(?:${names.join('|')})(?=")`);
+  const literals = Object.keys(map)
+    .filter((key) => !key.startsWith('#'))
+    .map((key) => key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const pattern = literals.length ? `${HEX}|${PAINT}(?:${literals.join('|')})(?![\\w-])` : HEX;
   let count = 0;
-  const out = svg.replace(new RegExp(parts.join('|'), 'gi'), (hit) => {
+  const out = svg.replace(new RegExp(pattern, 'gi'), (hit) => {
+    const key = hit.startsWith('#') ? longHex(hit) : hit.toLowerCase();
+    if (!Object.hasOwn(map, key)) return hit;
     count += 1;
-    return map[hit.toLowerCase()];
+    return map[key];
   });
   return { svg: out, count };
+}
+
+/** Every color in a file, most used first, written as `swapColors` keys. */
+function listColors(svg) {
+  const tally = new Map();
+  const pattern = new RegExp(`${HEX}|${PAINT}(?:[a-z]+\\([^)]*\\)|[a-z]+)`, 'gi');
+  for (const [hit] of svg.matchAll(pattern)) {
+    if (/^(?:none|transparent|inherit|url\(.*)$/i.test(hit)) continue;
+    const key = hit.startsWith('#') ? longHex(hit) : hit.toLowerCase();
+    tally.set(key, (tally.get(key) ?? 0) + 1);
+  }
+  return [...tally].sort((a, b) => b[1] - a[1]);
 }
 
 /** Recolor catalog artwork. Highlights is single-color, so every tone becomes `color`. */
@@ -223,33 +245,51 @@ function finish(svg, source) {
 // Catalog
 // ---------------------------------------------------------------------------
 
-/** "arrows" and "boxes" have to find "arrow" and "box". */
-const singulars = (word) => [word, word.replace(/s$/, ''), word.replace(/es$/, '')];
+/** Applied to queries and tags alike, so it only has to be consistent, not perfect English. */
+const singular = (word) =>
+  word
+    .replace(/ies$/, 'y')
+    .replace(/(x|ch|sh|ss)es$/, '$1')
+    .replace(/([^su])s$/, '$1');
 
-/** Rank items by how many query words they match, then by how exactly. */
+/** An item's search terms: its tags, the words of its name, and the name run together. */
+function termsOf(item) {
+  const name = item.id.split('/')[1];
+  return [...name.split('-'), name.replaceAll('-', ''), ...item.tags].map(singular);
+}
+
+/**
+ * Rank items by how many query words they match, exact matches first.
+ *
+ * `partial` marks a result that missed a word or matched only the start of one
+ * ("plane" in "planet"), so the caller can tell a lead from a find.
+ */
 function searchCatalog(items, query, { kind, source } = {}) {
-  const words = query.toLowerCase().split(/[\s,]+/).filter(Boolean);
-  const scored = [];
-  for (const item of items) {
-    if (kind && item.kind !== kind) continue;
-    if (source && !item.id.startsWith(`${source}/`)) continue;
-    const terms = [...item.id.split('/')[1].split('-'), ...item.tags];
-    let hits = 0;
-    let score = 0;
-    for (const word of words) {
-      const forms = singulars(word);
-      const exact = terms.some((t) => forms.includes(t));
-      // Prefixes only: a substring test finds "art" in "cart". Single letters
-      // and digits must match whole, or "4" finds every numbered mark.
-      if (!exact && !(word.length > 1 && terms.some((t) => forms.some((f) => f.length > 1 && t.startsWith(f))))) continue;
-      hits += 1;
-      score += exact ? 3 : 1;
-    }
-    if (hits) scored.push({ item, hits, score });
-  }
-  return scored
-    .sort((a, b) => b.hits - a.hits || b.score - a.score)
-    .map(({ item, hits }) => ({ item, partial: hits < words.length }));
+  const pool = items
+    .filter((item) => (!kind || item.kind === kind) && (!source || item.id.startsWith(`${source}/`)))
+    .map((item) => ({ item, terms: termsOf(item) }));
+  const known = new Set(pool.flatMap(({ terms }) => terms));
+  const words = query
+    .toLowerCase()
+    .split(/[\s,]+/)
+    .flatMap((word) => {
+      // "sign-up" is tagged "signup", while "real-estate" is two words.
+      const joined = singular(word.replaceAll('-', ''));
+      return known.has(joined) ? [joined] : word.split('-').map(singular);
+    })
+    .filter(Boolean);
+
+  return pool
+    .map(({ item, terms }) => {
+      const exact = words.filter((word) => terms.includes(word)).length;
+      // Prefixes only: a substring test finds "art" in "cart".
+      const started = words.filter(
+        (word) => word.length > 1 && !terms.includes(word) && terms.some((t) => t.startsWith(word)),
+      ).length;
+      return { item, hits: exact + started, exact, partial: exact < words.length };
+    })
+    .filter(({ hits }) => hits > 0)
+    .sort((a, b) => b.hits - a.hits || b.exact - a.exact);
 }
 
 function findItem(catalog, id) {
@@ -413,7 +453,7 @@ async function cmdGet({ _: ids, out, color, dark }) {
 
 async function cmdRecolor({ _: files, color, from = UNDRAW_PRIMARY, out }) {
   if (files.length !== 1 || !color) {
-    throw new CliError('recolor takes one file and a color: recolor <file.svg> --color <color> [--from <hex>]', 1);
+    throw new CliError('recolor takes one file and a color: recolor <file.svg> --color <color> [--from <color>]', 1);
   }
   const [file] = files;
   const bytes = await readFile(file).catch(() => {
@@ -421,18 +461,17 @@ async function cmdRecolor({ _: files, color, from = UNDRAW_PRIMARY, out }) {
   });
   const svg = decodeUtf8(bytes, file);
   assertSvg(svg, file);
-  if (!/^#[0-9a-f]{6}$/i.test(from)) throw new CliError('--from must be a 6-digit hex color.', 1);
+  if (from.startsWith('#') && !/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(from)) {
+    throw new CliError('--from takes a 3 or 6-digit hex color, or a color as the file writes it.', 1);
+  }
   const accent = normalizeColor(color);
-  const result = swapColors(svg, { [from.toLowerCase()]: accent.color });
+  const key = from.startsWith('#') ? longHex(from) : from.toLowerCase();
+  const result = swapColors(svg, { [key]: accent.color });
   if (!result.count) {
-    const tally = {};
-    for (const [hit] of svg.matchAll(/#[0-9a-f]{6}(?![0-9a-f])/gi)) {
-      tally[hit.toLowerCase()] = (tally[hit.toLowerCase()] ?? 0) + 1;
-    }
-    const top = Object.entries(tally).sort((a, b) => b[1] - a[1]).slice(0, 8);
+    const colors = listColors(svg).slice(0, 8).map(([name, n]) => `${name} (${n}x)`);
     throw new CliError(
       `${file} has no ${from}, so it was left alone. Pass its accent with --from.\n` +
-        `  Colors in the file: ${top.map(([hex, n]) => `${hex} (${n}x)`).join(', ') || 'none in hex'}`,
+        `  Colors in the file: ${colors.join(', ') || 'none found'}`,
       3,
     );
   }
@@ -496,7 +535,7 @@ async function main([command, ...rest]) {
 }
 
 export {
-  decodeUtf8, digest, finish, hslToHex, loadCatalog, normalizeColor, parseArgs, recolor, resolveOutPath,
+  decodeUtf8, digest, finish, hslToHex, listColors, loadCatalog, normalizeColor, parseArgs, recolor, resolveOutPath,
   searchCatalog, shadeFor, swapColors, assertSvg,
 };
 

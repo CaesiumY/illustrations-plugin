@@ -11,7 +11,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
-  assertSvg, decodeUtf8, digest, finish, loadCatalog, normalizeColor, parseArgs, recolor, resolveOutPath,
+  assertSvg, decodeUtf8, digest, finish, listColors, loadCatalog, normalizeColor, parseArgs, recolor, resolveOutPath,
   searchCatalog, shadeFor, swapColors,
 } from './illustrations.mjs';
 
@@ -58,6 +58,11 @@ const catalog = await loadCatalog();
 const { flowbite, highlights } = catalog.sources;
 eq('8-digit hex left alone', swapColors('<svg fill="#6c63ff80"/>', { '#6c63ff': '#000000' }).count, 0);
 eq('either case', swapColors('<svg fill="#6C63FF"/>', { '#6c63ff': '#000000' }).count, 1);
+eq('short hex is the same color', swapColors('<svg fill="#36F"/><a fill="#3366ff"/>', { '#3366ff': '#000000' }).count, 2);
+eq('references are not colors', swapColors('<a fill="url(#abc)"/><use href="#abc"/>', { '#aabbcc': '#000000' }).count, 0);
+eq('named and rgb() accents', swapColors('<a fill="red"/><style>.b{fill:rgb(1, 2, 3)}</style><text>red</text>',
+  { red: '#000000', 'rgb(1, 2, 3)': '#000000' }).count, 2);
+eq('every form is listed', listColors('<a fill="#f50"/><a fill="#FF5500"/><a stroke="red" fill="none"/>').join(' '), '#ff5500,2 red,1');
 eq('one pass', swapColors('<a fill="#111111"/><a fill="#222222"/>', { '#111111': '#222222', '#222222': '#333333' }).svg,
   '<a fill="#222222"/><a fill="#333333"/>');
 eq('primary maps to the color itself', shadeFor('#2563eb', '#2563eb', '#e11d48'), '#e11d48');
@@ -89,7 +94,12 @@ assertSvg(done, 'finished svg');
 const ids = (q, opts) => searchCatalog(catalog.items, q, opts).map((r) => r.item.id);
 eq('english', ids('login').includes('flowbite/authentication-form-fields'), true);
 eq('korean', ids('장바구니')[0].startsWith('flowbite/'), true);
-eq('full matches rank first', ids('empty cart', { kind: 'scene' })[0], 'flowbite/404-not-found-shopping');
+// The expected item sits deep in the catalog, so an unranked list fails this.
+eq('full matches rank first', ids('delivery boxes', { kind: 'scene' })[0], 'flowbite/woman-scooter-transporting');
+eq('hyphens are optional', ['sign-up', 'e-commerce', 'real-estate', 'arrow-13'].every((q) => !searchCatalog(catalog.items, q)[0].partial), true);
+eq('"notes" is not "not"', ids('notes').some((id) => id.includes('404')), false);
+eq('"bus" is not "burst"', ids('bus').length, 0);
+eq('a prefix is only partial', searchCatalog(catalog.items, 'planes').every((r) => r.partial), true);
 eq('partial matches are marked', searchCatalog(catalog.items, 'hospital login')[0].partial, true);
 eq('"art" does not find "cart"', ids('art').includes('flowbite/woman-shopping-cart'), false);
 eq('no hit is empty', ids('hospital').length, 0);
@@ -98,7 +108,7 @@ for (const word of ['arrow', 'circle', 'underline', 'star', 'box']) {
   eq(`${plural} finds every ${word}`, ids(word).every((id) => ids(plural).includes(id)), true);
 }
 eq('kind filter', ids('화살표', { kind: 'scene' }).length, 0);
-eq('direction', ids('arrow left', { kind: 'mark' }).slice(0, 4).every((id) => id.includes('arrow')), true);
+eq('direction', ids('left arrow').slice(0, 3).sort().join(), 'highlights/arrow-2,highlights/arrow-3,highlights/arrow-9');
 
 // A lossy decode would replace the byte and write that over the user's file.
 await code('non-utf8 svg is refused', 3, () => decodeUtf8(Buffer.from([0x63, 0x61, 0x66, 0xe9]), 't'));

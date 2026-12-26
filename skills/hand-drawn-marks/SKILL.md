@@ -14,9 +14,10 @@ license: MIT
 Put a **mark** beside something in the user's UI: a stroke that means little on
 its own. For artwork that fills a space, use the `find-illustration` skill.
 
-The CLI is `scripts/illustrations.mjs` in the plugin root, two levels above this
-file (`${CLAUDE_PLUGIN_ROOT}/scripts/illustrations.mjs` in Claude Code). It needs
-Node 18+ and is written `<cli>` below. `node <cli> --help` lists every option.
+The CLI is `scripts/illustrations.mjs` in the plugin root
+(`${CLAUDE_PLUGIN_ROOT}/scripts/illustrations.mjs` in Claude Code). Elsewhere the
+root is two levels above this file's real path: if this folder is a symlink,
+resolve it first. It needs Node 18+ and is written `<cli>` below. `node <cli> --help` lists every option.
 
 ## 1. Search
 

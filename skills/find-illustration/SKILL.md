@@ -16,9 +16,10 @@ Put a **scene** into the user's project: artwork that carries meaning on its own
 For an arrow, underline or circle that points at other content, use the
 `hand-drawn-marks` skill.
 
-The CLI is `scripts/illustrations.mjs` in the plugin root, two levels above this
-file (`${CLAUDE_PLUGIN_ROOT}/scripts/illustrations.mjs` in Claude Code). It needs
-Node 18+ and is written `<cli>` below. `node <cli> --help` lists every option.
+The CLI is `scripts/illustrations.mjs` in the plugin root
+(`${CLAUDE_PLUGIN_ROOT}/scripts/illustrations.mjs` in Claude Code). Elsewhere the
+root is two levels above this file's real path: if this folder is a symlink,
+resolve it first. It needs Node 18+ and is written `<cli>` below. `node <cli> --help` lists every option.
 
 ## 1. Search
 
@@ -29,7 +30,7 @@ node <cli> search "empty cart" --kind scene
 Search for what the picture would show, in English or Korean. The catalog is
 small (86 scenes), so try two or three different subjects before concluding it
 has nothing: for "no results found", try `empty`, `lost`, `question`. Results
-marked `partial match` missed one of your words.
+marked `partial match` missed one of your words, or matched only the start of one.
 
 Two styles are available. Keep to the one the project already uses:
 
@@ -90,6 +91,6 @@ node <cli> recolor <file.svg> --color "214 92% 58%"
 ```
 
 `recolor` replaces unDraw's default purple `#6c63ff`. For an SVG from anywhere
-else, pass its accent with `--from`; if that color is absent, the command lists
-the colors the file does have. Offer these links too whenever the user asks for
+else, pass its accent with `--from`, written as the file writes it; if that color
+is absent, the command lists the colors the file does have. Offer these links too whenever the user asks for
 unDraw by name.
