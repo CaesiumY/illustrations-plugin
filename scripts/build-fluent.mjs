@@ -2,12 +2,11 @@
 /**
  * Rebuild the Fluent Emoji entries in catalog.json. For maintainers only.
  *
- *   node scripts/build-fluent.mjs <fluentui-emoji clone> <annotations.json> <annotationsDerived.json>
+ *   git clone --depth 1 -c core.autocrlf=false -c core.longpaths=true https://github.com/microsoft/fluentui-emoji
+ *   node scripts/build-fluent.mjs fluentui-emoji
  *
- * The clone must be checked out with core.autocrlf=false, or every hash is
- * wrong. The other two are Unicode CLDR's Korean files from
- * unicode-org/cldr-json (annotations/ko and annotationsDerived/ko); Fluent
- * Emoji itself has English keywords only.
+ * The entries are pinned to the commit the clone is on. To rebuild the current
+ * ones, check out the commit in `sources.fluent.base` first.
  */
 
 import { execFileSync } from 'node:child_process';
@@ -15,16 +14,21 @@ import { readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { digest, loadCatalog, plainGlyph, resolveVersion } from './illustrations.mjs';
 
-const [clone, ...annotationFiles] = process.argv.slice(2);
-if (annotationFiles.length !== 2) {
-  console.error('usage: build-fluent.mjs <fluentui-emoji clone> <annotations.json> <annotationsDerived.json>');
+/** Unicode CLDR, for Korean: Fluent Emoji has English keywords only. Move this to pick up new emoji. */
+const CLDR = 'https://raw.githubusercontent.com/unicode-org/cldr-json/7d2b9cb11cec08f4d333ad73209deb3df0711c3b/cldr-json';
+
+const [clone] = process.argv.slice(2);
+if (!clone) {
+  console.error('usage: build-fluent.mjs <fluentui-emoji clone>');
   process.exit(1);
 }
 const readJson = async (file) => JSON.parse(await readFile(file, 'utf8'));
 
 const korean = new Map();
-for (const file of annotationFiles) {
-  const root = await readJson(file);
+for (const file of ['cldr-annotations-full/annotations', 'cldr-annotations-derived-full/annotationsDerived']) {
+  const res = await fetch(`${CLDR}/${file}/ko/annotations.json`);
+  if (!res.ok) throw new Error(`HTTP ${res.status} for ${res.url}`);
+  const root = await res.json();
   const { annotations } = root.annotations ?? root.annotationsDerived;
   for (const [glyph, entry] of Object.entries(annotations)) {
     // Skin tones have entries of their own, which would tag the yellow picture "검은색".
@@ -70,7 +74,10 @@ const items = await Promise.all(
     const item = { id, kind: 'spot', file, hashes: {}, tags: tags.filter((tag) => !named.has(tag)) };
     for (const style of Object.keys(source.styles)) {
       const { url } = resolveVersion({ item, source }, { style });
-      item.hashes[style] = digest(await readFile(path.join(assets, decodeURIComponent(url.slice(source.base.length)))));
+      const bytes = await readFile(path.join(assets, decodeURIComponent(url.slice(source.base.length))));
+      // Fluent Emoji's files are all LF, so a CRLF came from git on Windows and the hash would match nothing.
+      if (bytes.includes('\r\n')) throw new Error(`${id} has CRLF line endings. Clone again with -c core.autocrlf=false.`);
+      item.hashes[style] = digest(bytes);
     }
     return item;
   }),

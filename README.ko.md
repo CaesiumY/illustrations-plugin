@@ -142,7 +142,8 @@ node scripts/illustrations.test.mjs
 node scripts/illustrations.test.mjs --online
 ```
 
-두 번째 명령은 목록의 모든 파일을 받아 해시와 색까지 확인합니다. 그림을 추가하려면
+두 번째 명령은 목록의 모든 파일을 받아 해시와 색까지 확인합니다. GitHub에서 첫 번째는 PR마다,
+두 번째는 매주 돌립니다. 우리가 관리하지 않는 서버에 있는 그림도 있기 때문입니다. 그림을 추가하려면
 `scripts/catalog.json`에 항목을 넣으세요. `hash`는 파일 SHA-256의 앞 32자리입니다. Fluent Emoji 항목은
 `scripts/build-fluent.mjs`가 만드니 그 스크립트를 고치세요. 새
 출처는 [ADR 0001](docs/adr/0001-only-sources-that-permit-automation.md)의 기준을
